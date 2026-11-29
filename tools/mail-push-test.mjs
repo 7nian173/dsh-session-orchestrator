@@ -272,6 +272,22 @@ check('上一张被消费 → 递下一封', s4Cards() === 2, String(s4Cards()))
 // 发信方拿的是聚合摘要：说清原因、给排位，避免把待办读成沉默
 const senderDigest = chCalls.find((call) => /不是对方不理你/.test(call.text))
 check('发信方摘要解释原因并给排位', Boolean(senderDigest) && /排第|马上递/.test(senderDigest.text), JSON.stringify(senderDigest && senderDigest.text.slice(0, 80)))
+// 角色必须写进标题：使用方实测把「你名下有 N 封待办」读成自己的收件箱（2026-11-29）。
+check(
+  '发信方摘要点明「你是发信方」',
+  Boolean(senderDigest) && /〔信使·发件提醒〕/.test(senderDigest.text) && /你是发信方/.test(senderDigest.text) && /你发出去/.test(senderDigest.text),
+  JSON.stringify(senderDigest && senderDigest.text.slice(0, 60)),
+)
+check(
+  '发信方摘要明确「不是等你的待办」',
+  Boolean(senderDigest) && /不是等你的待办/.test(senderDigest.text),
+  JSON.stringify(senderDigest && senderDigest.text.slice(0, 120)),
+)
+check(
+  '收件方摘要点明「你是收信方」',
+  Boolean(s4Summary()) && /〔信使·收件提醒〕/.test(s4Summary().text) && /你是收信方/.test(s4Summary().text),
+  JSON.stringify(s4Summary() && s4Summary().text.slice(0, 60)),
+)
 
 await chBox.pause({ do: 'pause', cwd: wsCh })
 await sleep(60)
