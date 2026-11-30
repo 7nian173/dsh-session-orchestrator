@@ -564,8 +564,8 @@ Change these in **DSH Settings → Session Orchestration** (auto-saved, recompos
 >
 > | Role | Meaning | How it appears |
 > |---|---|---|
-> | **发信方 (sender)** | the session that sent the letter | `发信方：lead（session-42635e1a…）` |
-> | **收信方 (receiver)** | the session that should handle it | `收信方：sa-ffw-intel（session-3130ae3b…）` |
+> | **发信方 (sender)** | the session that sent the letter | `发信方：lead` |
+> | **收信方 (receiver)** | the session that should handle it | `收信方：sa-ffw-intel` |
 > | **信使 (courier)** | the delivery/notice channel itself (third party) | `〔信使·发件提醒〕` / `〔信使·收件提醒〕` |
 >
-> Names collide and get renamed, so **every party is followed by its session id**. Identify by id.
+> The body uses the **registered name** only (registered names already carry the workspace prefix). A trailing `会话ID：…` line lists every party's session id; **the registered name is authoritative** — a raw session id appears in the body only for a session that was never registered.
