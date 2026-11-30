@@ -129,11 +129,13 @@ const chAck = await chBox.send(chMail('A', 'B', 'S1', 'S2', 'M-20261117-8003', '
 check('S-ACK 豁免背压', chAck.ok === true, JSON.stringify(chAck.error && chAck.error.code))
 
 // 软释放：对方一直不 ack，等过阈值就放行，并留一笔 backpressure:soft-release
-const chSoft = createMailbox({ ackTimeoutMs: 600000, service: (k) => (k === 'sessionController' ? chController : undefined), log: () => {}, cwdOf: cwdCh, courier: { intervalMs: 0, busyHoldMs: 50, staleAfterMs: 200, digestGapMs: 0 }, backpressureReleaseMs: 60 })
+const chSoft = createMailbox({ ackTimeoutMs: 600000, service: (k) => (k === 'sessionController' ? chController : undefined), log: () => {}, cwdOf: cwdCh, courier: { intervalMs: 0, busyHoldMs: 50, staleAfterMs: 200, digestGapMs: 0 }, backpressureReleaseMs: 1200 })
 await chSoft.send(chMail('P', 'Q', 'S8', 'S9', 'M-20261117-8101'))
 const softBlocked = await chSoft.send(chMail('P', 'Q', 'S8', 'S9', 'M-20261117-8102'))
 check('软释放前仍拦（未到阈值）', softBlocked.ok === false && softBlocked.error.code === 'PAIR_OUTSTANDING', JSON.stringify(softBlocked.error && softBlocked.error.code))
-await sleep(90)
+// 阈值必须明显大于「两次调用之间的调度抖动」：原来设 60ms，机器一慢，
+// 第一次 send 与第二次之间就真的超过了阈值，于是「未到阈值」这条会偶发红。
+await sleep(1400)
 const softPassed = await chSoft.send(chMail('P', 'Q', 'S8', 'S9', 'M-20261117-8103'))
 check('过阈值 → 软释放放行', softPassed.ok === true && softPassed.released && softPassed.released.mailId === 'M-20261117-8101', JSON.stringify(softPassed.released))
 const softLedger = await readJson(join(wsCh, '.dsh-mail', '_ledger.json'))
@@ -258,15 +260,18 @@ const callsFor = (sid) => chCalls.filter((call) => call.sessionId === sid)
 const s4Cards = () => callsFor('S4').filter((call) => /〔信箱·待收〕/.test(call.text)).length
 const s4Summary = () => callsFor('S4').find((call) => /封待处理/.test(call.text)) || null
 await chBox.noteStatus({ id: 'S4' }, 'idle')
-await waitFor(() => Boolean(s4Summary()))
+// 超时放宽：索引写入现在走 serialize 队列，机器忙时这条路要多等几十到几百毫秒。
+// 5s 在负载高时会误判成「没报数」（2026-11-30 实测偶发）。
+await waitFor(() => Boolean(s4Summary()), 15000)
 check('空闲 → 先报数', Boolean(s4Summary()), JSON.stringify(s4Summary() && s4Summary().text.slice(0, 40)))
-await waitFor(() => s4Cards() >= 1)
+await waitFor(() => s4Cards() >= 1, 15000)
 check('逐封：先只递一封', s4Cards() === 1, String(s4Cards()) + ' | ' + JSON.stringify(callsFor('S4').map((call) => call.text.slice(0, 12))))
-await sleep(80)
+// 负向断言：给足「如果会多发，它早该到了」的观察窗口，而不是固定 80ms。
+await sleep(600)
 check('上一张没被消费 → 不发下一张', s4Cards() === 1, String(s4Cards()))
 
 await chBox.noteStep({ id: 'S4' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261117-8011〕 收到' }] }])
-await waitFor(() => s4Cards() === 2, 8000)
+await waitFor(() => s4Cards() === 2, 15000)
 check('上一张被消费 → 递下一封', s4Cards() === 2, String(s4Cards()))
 
 // 发信方拿的是聚合摘要：说清原因、给排位，避免把待办读成沉默
