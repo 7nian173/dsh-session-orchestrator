@@ -256,7 +256,7 @@ check('持有队列落盘', Array.isArray(cj.items) && cj.items.some((item) => i
 busy2 = false
 const callsFor = (sid) => chCalls.filter((call) => call.sessionId === sid)
 const s4Cards = () => callsFor('S4').filter((call) => /〔信箱·待收〕/.test(call.text)).length
-const s4Summary = () => callsFor('S4').find((call) => /封没处理/.test(call.text)) || null
+const s4Summary = () => callsFor('S4').find((call) => /封待处理/.test(call.text)) || null
 await chBox.noteStatus({ id: 'S4' }, 'idle')
 await waitFor(() => Boolean(s4Summary()))
 check('空闲 → 先报数', Boolean(s4Summary()), JSON.stringify(s4Summary() && s4Summary().text.slice(0, 40)))
@@ -270,22 +270,22 @@ await waitFor(() => s4Cards() === 2, 8000)
 check('上一张被消费 → 递下一封', s4Cards() === 2, String(s4Cards()))
 
 // 发信方拿的是聚合摘要：说清原因、给排位，避免把待办读成沉默
-const senderDigest = chCalls.find((call) => /不是对方不理你/.test(call.text))
-check('发信方摘要解释原因并给排位', Boolean(senderDigest) && /排第|马上递/.test(senderDigest.text), JSON.stringify(senderDigest && senderDigest.text.slice(0, 80)))
+const senderDigest = chCalls.find((call) => /未收到回执不等于收信方不理/.test(call.text))
+check('发信方摘要解释原因并给排位', Boolean(senderDigest) && /排队第|仅此一条/.test(senderDigest.text), JSON.stringify(senderDigest && senderDigest.text.slice(0, 80)))
 // 角色必须写进标题：使用方实测把「你名下有 N 封待办」读成自己的收件箱（2026-11-29）。
 check(
   '发信方摘要点明「你是发信方」',
-  Boolean(senderDigest) && /〔信使·发件提醒〕/.test(senderDigest.text) && /你是发信方/.test(senderDigest.text) && /你发出去/.test(senderDigest.text),
+  Boolean(senderDigest) && /〔信使·发件提醒〕/.test(senderDigest.text) && /发信方：/.test(senderDigest.text) && /已发出、未收到回执/.test(senderDigest.text),
   JSON.stringify(senderDigest && senderDigest.text.slice(0, 60)),
 )
 check(
   '发信方摘要明确「不是等你的待办」',
-  Boolean(senderDigest) && /不是等你的待办/.test(senderDigest.text),
+  Boolean(senderDigest) && /无需任何处理动作/.test(senderDigest.text),
   JSON.stringify(senderDigest && senderDigest.text.slice(0, 120)),
 )
 check(
   '收件方摘要点明「你是收信方」',
-  Boolean(s4Summary()) && /〔信使·收件提醒〕/.test(s4Summary().text) && /你是收信方/.test(s4Summary().text),
+  Boolean(s4Summary()) && /〔信使·收件提醒〕/.test(s4Summary().text) && /收信方：/.test(s4Summary().text),
   JSON.stringify(s4Summary() && s4Summary().text.slice(0, 60)),
 )
 
@@ -477,7 +477,7 @@ check('阻塞信（S-TODO-NOTICE）照推', todoMail.status === 'pushed' && todo
 const inboxMail = await gateBox.send(gateMail('L6', 'S70', 'S61', 'M-20261118-9106'))
 const inb = await gateBox.inbox({ sessionId: 'S61' })
 check('mail_inbox 返回未读清单与时钟', inboxMail.ok === true && inb.count >= 1 && /^\d{2}:\d{2}$/.test(inb.clock) && inb.rows.every((row) => typeof row.ageMinutes === 'number'), JSON.stringify({ count: inb.count, clock: inb.clock, rows: inb.rows.map((r) => r.mailId) }))
-check('mail_inbox 每行带类型与来源', inb.lines.some((ln) => /M-20261118-9106 · S-PROGRESS · 来自 L6/.test(ln)), inb.lines.join(' | '))
+check('mail_inbox 每行带类型与来源', inb.lines.some((ln) => /M-20261118-9106 · S-PROGRESS · 发信方 L6/.test(ln)), inb.lines.join(' | '))
 await gateBox.ack({ mailId: 'M-20261118-9106', close: true })
 const inb2 = await gateBox.inbox({ sessionId: 'S61' })
 check('mail_inbox 排除已结案', !inb2.rows.some((r) => r.mailId === 'M-20261118-9106'), JSON.stringify(inb2.rows.map((r) => r.mailId)))
@@ -1241,7 +1241,7 @@ check('合法 mail_id 正常收信', okId.ok === true && okId.mailId === 'M-2026
   const ubBanner = await ubBox2.stepBanner({ id: 'RU' })
   const ubInbox = await ubBox2.inbox({ sessionId: 'RU' })
   const bannerCount = (() => {
-    const m = String(ubBanner || '').match(/你名下 (\d+) 封未读/)
+    const m = String(ubBanner || '').match(/(\d+) 封未读未处理/)
     return m ? Number(m[1]) : 0
   })()
   // inbox() 返回的是 { rows, count, unread, ... }，不是 items/letters
