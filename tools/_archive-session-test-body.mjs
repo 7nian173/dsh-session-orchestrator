@@ -111,7 +111,7 @@ const missing = await submit({ sessionId: 'session-nope', reason: 'x', callerSes
 check('目标不存在（TARGET_NOT_FOUND）', codeOf(missing) === 'TARGET_NOT_FOUND', JSON.stringify(codeOf(missing)))
 
 // 4) 成功路径
-const ok = await submit({ sessionId: 'session-a', reason: '会话交棒：上下文到顶，已交接给新会话', callerSessionId: 'session-b' })
+const ok = await submit({ sessionId: 'session-a', reason: '会话交接：上下文到顶，已交接给新会话', callerSessionId: 'session-b' })
 check('归档成功返回 ok', ok.ok === true && ok.sessionId === 'session-a', JSON.stringify(ok.error || ok.sessionId))
 check('归档调用透传 stopActivity 默认 true', calls.length === 1 && calls[0].options && calls[0].options.stopActivity === true, JSON.stringify(calls))
 check('名字已立即释放（nameFreed）', ok.nameFreed === true, JSON.stringify(ok.nameFreed))
@@ -126,7 +126,7 @@ try {
   auditText = await readFile(ok.auditPath, 'utf8')
 } catch {}
 check('审计文件在 _施工记录/会话交替/ 下', String(ok.auditPath || '').includes(join('_施工记录', '会话交替', '归档-')), String(ok.auditPath))
-check('审计含目标会话与理由', auditText.includes('session-a') && auditText.includes('会话交棒'), auditText.split('\n').slice(0, 6).join(' | '))
+check('审计含目标会话与理由', auditText.includes('session-a') && auditText.includes('会话交接'), auditText.split('\n').slice(0, 6).join(' | '))
 
 // 6) 重复归档
 const again = await submit({ sessionId: 'session-a', reason: '再来一次', callerSessionId: 'session-b' })

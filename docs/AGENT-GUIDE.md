@@ -70,7 +70,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 | 建工作区 + 起第一个会话 | `session_init_workspace` |
 | 把活交给另一个预设的会话 | `session_handoff` |
 | 让界面跳到某个会话 | `session_jump` |
-| **会话交棒后归档旧会话** | `archive_session`（拒绝归档自己；会写留痕并立刻释放名字） |
+| **会话交接后归档旧会话** | `archive_session`（拒绝归档自己；会写留痕并立刻释放名字） |
 | **上下文将满，想把角色交给新会话** | `auto_succession`（需同时开 `autoSuccession` + `allowAgentCreateSession`；自动建新会话、旧会话标 `[旧]`、身份挪到新会话） |
 | 给自己起个可被寻址的名字 | `session_register_name` |
 | 看这个工作区都有谁 | `session_list_names` |
@@ -523,7 +523,7 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 | `guardSystemDrive` | `true` | 拒绝在系统盘、`DSH_HOME`、应用安装目录内建目录或递归删除 |
 | `allowAgentCreateSession` | `false` | 允许 agent **自主**新建会话。**默认关**。关闭时：人类亲口提出建会话 → 放行；你自己想开一个 → `AGENT_CREATE_DISABLED`，请改用 DSH 原生子代理 |
 | `askPresetOnCreate` | `false` | 新建时必须先列预设让人挑。关闭时未指定预设交给 DSH 默认 |
-| `autoSuccession` | `false` | **自动接替**（进阶）。Agent 可在上下文将满时把角色交给同工作区的新会话：旧会话标题标 `[旧]`、新会话接管身份名、旧会话随后由新会话调 `archive_session` 归档。**必须同时开启 `allowAgentCreateSession` 才生效** |
+| `autoSuccession` | `false` | **自动交接**（进阶）。Agent 可在上下文将满时把角色交给同工作区的新会话：旧会话标题标 `[旧]`、新会话接管身份名、旧会话随后由新会话调 `archive_session` 归档。**必须同时开启 `allowAgentCreateSession` 才生效** |
 | `guardedPaths` | `[]` | 额外禁区（绝对路径数组），**只能追加**，不能删掉内置保护 |
 | `allowCrossWorkspace` | `false` | 允许跨到无关工作区**发信、也允许注册那里的会话**。关着时 `/register-peer` 的候选只含本工作区 |
 
