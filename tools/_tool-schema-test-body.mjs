@@ -196,6 +196,16 @@ if (mailSend) {
   }
 }
 
+// ── auto_succession：进阶工具，两开关齐开才生效（schema 上无必填参数） ──
+{
+  const autoTool = registered.find((tool) => tool && tool.name === 'auto_succession')
+  check('auto_succession 已注册', Boolean(autoTool), '已注册工具: ' + registered.map((t) => t && t.name).join(', '))
+  if (autoTool) {
+    const required = (autoTool.parameters && autoTool.parameters.required) || []
+    check('auto_succession 无必填参数', Array.isArray(required) && required.length === 0, JSON.stringify(required))
+  }
+}
+
 // ── archive_session：新工具必须在工具层可见，且必填字段真的能传进去 ──
 {
   const archiveTool = registered.find((tool) => tool && tool.name === 'archive_session')

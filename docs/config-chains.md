@@ -59,7 +59,7 @@ configEditor.configuration()
 
 ```
                     ┌─────────────────────────────────────┐
-                    │  同一个能力层（15 个模型工具）        │
+                    │  同一个能力层（16 个模型工具）        │
                     └─────────────────────────────────────┘
                           ▲            ▲            ▲
                           │            │            │
@@ -187,7 +187,7 @@ configEditor.configuration()
 
 ---
 
-## 五、15 个模型工具
+## 五、16 个模型工具
 
 ```
 会话类
@@ -198,6 +198,7 @@ configEditor.configuration()
   session_list_names        看这个工作区都有谁
   session_tell              发即时口信（无状态跟踪）
   archive_session           归档已交棒的会话（拒绝归档自己；写留痕并立即释放名字）
+  auto_succession           自动接替：新会话接管身份、旧会话标 [旧]（需两开关齐开）
 
 信箱类
   mail_send                 寄信（可 urgent / 可 S-EXPIRE 撤销）
@@ -211,7 +212,7 @@ configEditor.configuration()
 ```
 
 **另有队列动作**（外部脚本可用，不是模型工具）：
-`deliver` `sessions` `events` `init_workspace` `handoff` `notify` `relay` `list_children` `jump` `delete_workspace` `mail_*` `peer_state` `archive_session` `commands` `sweep_friends` `prefs_get` `prefs_set`
+`deliver` `sessions` `events` `init_workspace` `handoff` `notify` `relay` `list_children` `jump` `delete_workspace` `mail_*` `peer_state` `archive_session` `auto_succession` `commands` `sweep_friends` `prefs_get` `prefs_set`
 
 ---
 
