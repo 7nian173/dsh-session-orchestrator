@@ -72,6 +72,7 @@ Not available on desktop — the `desktop` profile is owned by Electron.
 | Create a workspace plus its first session | `session_init_workspace` |
 | Hand work to a session under another preset | `session_handoff` |
 | Navigate the UI to a session | `session_jump` |
+| **Retire an old session after handoff** | `archive_session` (refuses to archive the caller; writes an audit note and frees the name immediately) |
 | Give yourself an addressable name | `session_register_name` |
 | See who is registered here | `session_list_names` |
 | Send a short note (no tracking) | `session_tell` |

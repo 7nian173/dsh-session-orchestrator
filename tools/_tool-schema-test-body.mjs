@@ -196,6 +196,19 @@ if (mailSend) {
   }
 }
 
+// ── archive_session：新工具必须在工具层可见，且必填字段真的能传进去 ──
+{
+  const archiveTool = registered.find((tool) => tool && tool.name === 'archive_session')
+  check('archive_session 已注册', Boolean(archiveTool), '已注册工具: ' + registered.map((t) => t && t.name).join(', '))
+  if (archiveTool) {
+    const props = (archiveTool.parameters && archiveTool.parameters.properties) || {}
+    const required = (archiveTool.parameters && archiveTool.parameters.required) || []
+    check('archive_session 必填是 sessionId + reason', required.includes('sessionId') && required.includes('reason'), JSON.stringify(required))
+    check('archive_session 有可选 stopActivity', 'stopActivity' in props && props.stopActivity.type === 'boolean', JSON.stringify(Object.keys(props)))
+    check('archive_session 声明 additionalProperties: false', archiveTool.parameters.additionalProperties === false, String(archiveTool.parameters.additionalProperties))
+  }
+}
+
 // 清理：apply() 可能还持有定时器/句柄，重试几次再放弃。
 // 删不掉不算测试失败（临时目录在 %TEMP%，系统会清），
 // 但要把残留路径打出来，方便排查。
