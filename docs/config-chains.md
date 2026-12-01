@@ -197,7 +197,7 @@ configEditor.configuration()
   session_register_name     给自己登记名字
   session_list_names        看这个工作区都有谁
   session_tell              发即时口信（无状态跟踪）
-  archive_session           归档已交接的会话（拒绝归档自己；写留痕并立即释放名字）
+  archive_session           归档已退役会话（标题 [旧] 或交接配对；拒绝自己/活会话；写留痕并立即释放名字）
   auto_succession           自动交接：新会话接管身份、旧会话标 [旧]（需两开关齐开）
 
 信箱类

@@ -82,6 +82,9 @@ async function makeRig(overrides) {
   check('新会话标题改成注册身份 id', Boolean(newTitle) && Boolean(res.newName) && newTitle.title === res.newName, JSON.stringify(newTitle))
   check('给新会话发了接手提示', rig.seen.prompts.some((p) => p.sessionId === 'session-new' && /archive_session/.test(JSON.stringify(p.content)) && JSON.stringify(p.content).includes('session-old')), JSON.stringify(rig.seen.prompts.map((p) => p.sessionId)))
   check('结果声明归档交给接替会话', res.archive === 'deferred-to-successor', String(res.archive))
+  let pairs = {}
+  try { pairs = JSON.parse(await readFile(join(rig.root, 'succession-pairs.json'), 'utf8')) } catch {}
+  check('写入自动交接配对记录', Boolean(pairs['session-old']) && pairs['session-old'].newId === 'session-new', JSON.stringify(pairs))
   await rm(rig.root, { recursive: true, force: true })
 }
 

@@ -510,6 +510,7 @@ Both buttons are one-shot: once clicked they are gone, and a refresh does not br
 
 | Version | Date | Theme |
 |---|---|---|
+| `0.3.8` | 2026-12-01 | **Fixed an authorization hole in `archive_session`**: previously only self-archiving was blocked, so any session holding an id could archive any session (including the Lead). Now only **retired** sessions can be archived (title `[旧]`, or a succession pair whose new session is the caller); same-workspace required unless `allowCrossWorkspace` plus the setting; audit now records caller and authorization basis |
 | `0.3.7` | 2026-12-01 | **New `auto_succession` tool + `autoSuccession` setting**: automatic succession (a fresh session takes over the identity, the old one is marked `[旧]` and archived on handoff; requires `allowAgentCreateSession` too) |
 | `0.3.6` | 2026-12-01 | **New `archive_session` tool**: retire an old session after handoff (refuses to archive the caller; writes an audit note under `_施工记录/会话交替/`; frees the registered name immediately instead of waiting for the 5-minute sweep; `stopActivity` defaults to true) |
 | `0.3.5` | 2026-11-30 | **Courier notices use three-party vocabulary** (sender / receiver / courier; no more "you"/"I"); **identity follows the registered name**, with every session id listed on one trailing line; **fixed a lost update in the index** (`archive()` wrote `_index.json` from several paths at once, leaving one side cancelled and the other still processing) |

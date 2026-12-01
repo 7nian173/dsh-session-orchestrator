@@ -54,6 +54,11 @@ const persistence = {
 }
 
 await writeFile(
+  join(root, 'succession-pairs.json'),
+  JSON.stringify({ 'session-a': { newId: 'session-b', at: new Date().toISOString() }, 'session-c': { newId: 'session-b', at: new Date().toISOString() } }),
+  'utf8',
+)
+await writeFile(
   join(root, 'friends.json'),
   JSON.stringify({
     'A-role': { sessionId: 'session-a', cwd: wsCwd, updatedAt: new Date(Date.now() - 3600e3).toISOString() },
@@ -110,6 +115,19 @@ check('缺理由被拒（BAD_REASON）', codeOf(noReason) === 'BAD_REASON', JSON
 const missing = await submit({ sessionId: 'session-nope', reason: 'x', callerSessionId: 'session-b' })
 check('目标不存在（TARGET_NOT_FOUND）', codeOf(missing) === 'TARGET_NOT_FOUND', JSON.stringify(codeOf(missing)))
 
+// 3.5) 活着的会话没有 [旧] 标记、也没有配对 → 拒绝（授权漏洞的正面用例）
+sessions.set('session-live', { header: { id: 'session-live', cwd: wsCwd } })
+const liveDenied = await submit({ sessionId: 'session-live', reason: 'x', callerSessionId: 'session-b' })
+check('未退役的活会话 → TARGET_NOT_MARKED_RETIRED', codeOf(liveDenied) === 'TARGET_NOT_MARKED_RETIRED', JSON.stringify(codeOf(liveDenied)))
+check('被拒时未调用 archiveSession', !archived.has('session-live'), JSON.stringify([...archived]))
+
+// 3.6) 跨工作区 → 拒绝
+const otherCwd = join(root, 'other-ws')
+await mkdir(otherCwd, { recursive: true })
+sessions.set('session-other', { header: { id: 'session-other', cwd: otherCwd } })
+const crossDenied = await submit({ sessionId: 'session-other', reason: 'x', callerSessionId: 'session-b' })
+check('跨工作区 → CROSS_WORKSPACE_DENIED', codeOf(crossDenied) === 'CROSS_WORKSPACE_DENIED', JSON.stringify(codeOf(crossDenied)))
+
 // 4) 成功路径
 const ok = await submit({ sessionId: 'session-a', reason: '会话交接：上下文到顶，已交接给新会话', callerSessionId: 'session-b' })
 check('归档成功返回 ok', ok.ok === true && ok.sessionId === 'session-a', JSON.stringify(ok.error || ok.sessionId))
@@ -127,6 +145,8 @@ try {
 } catch {}
 check('审计文件在 _施工记录/会话交替/ 下', String(ok.auditPath || '').includes(join('_施工记录', '会话交替', '归档-')), String(ok.auditPath))
 check('审计含目标会话与理由', auditText.includes('session-a') && auditText.includes('会话交接'), auditText.split('\n').slice(0, 6).join(' | '))
+check('审计含调用方会话', auditText.includes('调用方会话') && auditText.includes('session-b'), '')
+check('审计含授权依据', auditText.includes('授权依据'), '')
 
 // 6) 重复归档
 const again = await submit({ sessionId: 'session-a', reason: '再来一次', callerSessionId: 'session-b' })

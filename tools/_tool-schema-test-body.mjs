@@ -215,6 +215,7 @@ if (mailSend) {
     const required = (archiveTool.parameters && archiveTool.parameters.required) || []
     check('archive_session 必填是 sessionId + reason', required.includes('sessionId') && required.includes('reason'), JSON.stringify(required))
     check('archive_session 有可选 stopActivity', 'stopActivity' in props && props.stopActivity.type === 'boolean', JSON.stringify(Object.keys(props)))
+    check('archive_session 有可选 allowCrossWorkspace', 'allowCrossWorkspace' in props && props.allowCrossWorkspace.type === 'boolean', JSON.stringify(Object.keys(props)))
     check('archive_session 声明 additionalProperties: false', archiveTool.parameters.additionalProperties === false, String(archiveTool.parameters.additionalProperties))
   }
 }

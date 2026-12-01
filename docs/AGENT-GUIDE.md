@@ -70,7 +70,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 | 建工作区 + 起第一个会话 | `session_init_workspace` |
 | 把活交给另一个预设的会话 | `session_handoff` |
 | 让界面跳到某个会话 | `session_jump` |
-| **会话交接后归档旧会话** | `archive_session`（拒绝归档自己；会写留痕并立刻释放名字） |
+| **会话交接后归档旧会话** | `archive_session`（拒绝归档自己；**只能归档已退役会话**：标题以 `[旧]` 开头，或它是自动交接交出的旧会话且调用方正是接手的新会话；跨区需 `allowCrossWorkspace` + 设置开关） |
 | **上下文将满，想把角色交给新会话** | `auto_succession`（需同时开 `autoSuccession` + `allowAgentCreateSession`；自动建新会话、旧会话标 `[旧]`、身份挪到新会话） |
 | 给自己起个可被寻址的名字 | `session_register_name` |
 | 看这个工作区都有谁 | `session_list_names` |
