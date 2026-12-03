@@ -112,6 +112,19 @@ if (tellTool) {
 check('外部角色 session_tell 成功且走 external', Boolean(extTell) && extTell.ok === true && extTell.via === 'external', JSON.stringify(extTell && (extTell.error || { via: extTell.via })))
 check('外部 session_tell 不调 prompt', prompts.length === 0, String(prompts.length))
 
+// 3.5) 连发两封：第二封不能被 inflight 挡（外部角色永远不会「消费」，挡了就永久丢）
+{
+  const before = (await readdir(outboxDir).catch(() => [])).length
+  const second = await submit({
+    action: 'mail_send', owner: 'lead', peer: '豆包工作-console-工兵',
+    type: 'T-ASSIGN', body: '连发第二封',
+  })
+  const after = (await readdir(outboxDir).catch(() => [])).length
+  check('连发第二封：不在途节流（deferred=false）', second.ok === true && !(second.push && second.push.deferred), JSON.stringify(second.push))
+  check('连发第二封：真的多了一个落盘文件', after > before, before + ' -> ' + after)
+  prompts.length = 0
+}
+
 // 4) 外部角色不被好友清扫误删
 await submit({ action: 'sweep_friends', force: true })
 const tableAfter = JSON.parse(await readFile(join(root, 'friends.json'), 'utf8'))
