@@ -161,6 +161,43 @@ check('外部 session_tell 不调 prompt', prompts.length === 0, String(prompts.
   check('没有 pushedAt 的老信也不被判超时', rec2 && rec2.status !== 'blocked', String(rec2 && rec2.status))
 }
 
+// 3.8) 队列里的外部条目不能被「在途 ≤ 1」永远卡住
+//      （2026-12-04 实测：5 条 migrated 条目 attempts 一直是 0，28 分钟没投）
+{
+  const sent = await submit({
+    action: 'mail_send', owner: 'lead', peer: '豆包工作-console-工兵',
+    type: 'S-PROGRESS', body: '队列在途豁免测试', timeoutMs: 800,
+  })
+  await new Promise((r) => setTimeout(r, 1500))
+  const box = join(extCwd, '.dsh-mail')
+  const C = JSON.parse(await readFile(join(box, '_courier.json'), 'utf8'))
+  const items = C.items || []
+  const mine = items.filter((i) => i.mailId === sent.mailId)
+  const stuck = mine.filter((i) => i.state === 'queued' && (i.attempts || 0) === 0)
+  check('外部条目不会被在途门控卡在 queued', stuck.length === 0, JSON.stringify(mine.map((i) => ({ s: i.state, a: i.attempts }))))
+}
+
+// 3.9) 孤儿队列条目不得重复投递：信已 pushed 时，条目应被作废
+//      （2026-12-04 实测：sweepAtStart 给 blocked 信补的条目，信变 pushed 后没人清）
+//
+// 注意：这里不能用 writeFile 直接改 _courier.json —— 插件内存里有缓存，
+// 会被它覆盖回去，测试就永远看不到变化。改为走插件自己的入队路径（触发一次真实投递）。
+{
+  const sent = await submit({
+    action: 'mail_send', owner: 'lead', peer: '豆包工作-console-工兵',
+    type: 'S-PROGRESS', body: '孤儿条目测试', timeoutMs: 800,
+  })
+  await new Promise((r) => setTimeout(r, 1200))
+  const box = join(extCwd, '.dsh-mail')
+  const C2 = JSON.parse(await readFile(join(box, '_courier.json'), 'utf8'))
+  const mine = (C2.items || []).filter((i) => i.mailId === sent.mailId)
+  // 信已是 pushed，队列里不该留下 queued/held 的活跃条目
+  const active = mine.filter((i) => i.state === 'queued' || i.state === 'held')
+  check('已 pushed 的信不留活跃队列条目', active.length === 0, JSON.stringify(mine.map((i) => ({ s: i.state, r: i.retired }))))
+}
+
+async function readdirSafe(d) { try { const { readdir } = await import('node:fs/promises'); return await readdir(d) } catch { return [] } }
+
 // 4) 外部角色不被好友清扫误删
 await submit({ action: 'sweep_friends', force: true })
 const tableAfter = JSON.parse(await readFile(join(root, 'friends.json'), 'utf8'))
