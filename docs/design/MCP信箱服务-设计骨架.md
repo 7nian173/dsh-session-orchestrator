@@ -1,7 +1,7 @@
 # MCP 信箱服务 · 设计骨架
 
 > **状态：骨架 / 三个决策待人类裁决。**
-> 文中标 `【待决】` 的地方是**尚未定案**，不要当成已决事项实现。
+> 三个核心决策已由人类裁定（2026-12-04）。还剩 `.bridge-seen.json` 的处理方式待确认（见第四节之二）。
 > 本文件只定「形状」，不定那三个点。
 
 ## 一、为什么需要它
@@ -63,34 +63,81 @@ mailbox_reply(mailId, result)   → 把结果投回
 
 **不暴露**：完整状态机、背压、催收、群组路由。那些是给 DSH 内部会话的。
 
-## 四、【待决】三个决策
+## 四、三个决策（已由人类裁定，2026-12-04）
 
-> 以下三点**人类尚未裁决**。实现前必须定，否则做出来也是错的。
+### 决策 1：`mailbox_pick` → **只加只读标记**
 
-### 【待决 1】「取走」在 DSH 侧怎么记？
+在 `_letters.json` 里加 `pickedAt`（ISO 时间戳）+ 可选 `pickedBy`（外部客户端标识）。
+
+**不碰任何状态机字段**：
+
+| 不改 | 后果 |
+|---|---|
+| `status` | 仍是 `pushed`/`delivered`，不假装已处理 |
+| `deliveredAt` / `readAt` | 「已取」≠「已送达」，语义诚实 |
+| 背压 `PAIR_OUTSTANDING` | **仍然挡着**，发信方要自己 `mail_ack` 才能解锁 |
+| 催收 | 不受影响 |
+
+**写进文档的硬规矩**：`pickedAt` 存在 ≠ 已结案。
+
+### 决策 2：进程形态 → **独立进程读目录**
+
+```
+插件落盘 external-outbox/
+    ├─ doubao-bridge.mjs（现有）  → CDP 投进豆包对话框
+    └─ MCP 服务（新建）           → 对外提供 pick/reply 给任何外部 harness
+```
+
+**MCP 不替代桥接，桥接是 MCP 的一个消费者。**
+
+### 决策 3：「取走即回执」不算污染
+
+判据：**有没有人显式调用了动作？**
+
+| 动作 | 算污染吗 |
+|---|---|
+| 文件落盘时自动标 `delivered` | ❌ 污染（无显式调用） |
+| MCP `pick` 时标 `pickedAt` | ✅ 不算（显式调用） |
+| 定时扫描自动推进状态 | ❌ 污染 |
+| 人类手动 `mail_ack` | ✅ 不算 |
+
+所以 MCP **可以**写 `_letters.json`（只加 `pickedAt`），但**仍然不许**在文件落盘这个动作里自动改状态。
+
+---
+
+## 四之二、一个必须先解决的冲突：`.bridge-seen.json` 格式
+
+leader 建议改成对象：
+
+```json
+{ "M-20261204-0051-xxx.json": { "by": "doubao-bridge", "at": "..." } }
+```
+
+**但桥接现在的实现读不了对象**（`tools/doubao-bridge.mjs:47-50`）：
+
+```js
+function loadSeen() {
+  const d = readJsonSafe(SEEN_FILE)
+  return new Set(Array.isArray(d) ? d : [])   // ← 不是数组就当空集
+}
+```
+
+**直接把格式改成对象，桥接会读到空集 → 把所有信重新投一遍。**
+
+### 三个可选方案
 
 | 方案 | 做法 | 代价 |
 |---|---|---|
-| **A** | `mailbox_pick` 时把 letter 标 `delivered` + `readAt` | 与「落盘即送达」的文件副作用不同（那是显式调用），但**是否算污染需人类确认** |
-| **B** | MCP 完全不碰 `_letters.json`，自成一套账 | 发信方永远看到 `pushed`，信使持续催；要么接受，要么另留只读标记 |
+| **A** | 两个文件：桥接保留 `.bridge-seen.json`（数组），MCP 用 `.mcp-seen.json` | 零风险，但「谁取的」要看两个文件 |
+| **B** | 统一成对象，同时改桥接（兼容数组/对象两种） | 一次改干净，但要动桥接 |
+| **C** | 不改 seen，MCP 直接用 `_letters.json` 的 `pickedAt` 判重 | 最简洁，但依赖 `pickedAt` 写成功 |
 
-人类说过「不要污染现有信箱」。**我的理解**：他否的是「文件落盘即改状态」这种副作用；MCP 是显式调用，语义不同。
-**但这个解释不该由我替他下。**
+**我倾向 C**：`pickedAt` 本来就是决策 1 要加的字段，用它判重不需要第二套机制。桥接继续用它自己的数组，互不干扰。
+**但 C 有个前提**：MCP 必须能在 `_letters.json` 里找到对应的信（需要 `mailId` ↔ 文件名的映射，现在文件名就带 mailId，可行）。
 
-### 【待决 2】MCP 的进程形态？
+**【需要 leader / 人类确认选哪个】** —— 我没有擅自决定，因为这条会改到别人正在用的桥接。
 
-| 选项 | 形态 | 代价 |
-|---|---|---|
-| **(a)** | DSH 插件内暴露（stdio/SSE） | 最干净，但 DSH 是否允许插件挂 MCP server 待确认 |
-| **(b)** | 独立进程读写 `external-outbox/` 目录 | 复用现状，但仍是文件轮询，没有「显式调用」的优势 |
-| **(c)** | 独立进程直接调 `session-bridge/inbox` 队列 | 复用最多，但耦合最深 |
-
-### 【待决 3】「取走即回执」如何与现有语义共存？
-
-如果采纳 A：`mailbox_pick` 有没有权限改 `_letters.json`？
-如果采纳 B：DSH 侧要不要一个**只读的**「已由 MCP 取走」标记，好让发信方别被信使一直催？
-
-## 五、数据流草图（待决后确定细节）
+## 五、数据流草图
 
 ```
 【当前，无 MCP】
@@ -104,9 +151,9 @@ mailbox_reply(mailId, result)   → 把结果投回
    → 落盘（同现状，保留，作为兜底）
    → 外部客户端调 mailbox_pick
         → 返回 { mailId, type, from, body, evidence }
-        → 【待决 1】是否标 delivered/readAt
+        → 写 pickedAt（不改 status / deliveredAt / readAt）
    → 外部处理完，调 mailbox_reply({ mailId, summary })
-        → 写回信封 + 【待决 1】是否置 acked
+        → 写回信封（不置 acked，结案仍要 mail_ack）
 ```
 
 ## 六、保留现状的理由
@@ -133,13 +180,15 @@ MCP 是**增量能力**，不是替代。
 1. 真会话发信仍走 `prompt`（回归：`mail-push-test` 169 条不得变红）
 2. 外部角色连发三封都落盘（现有 `external-peer-test` 已覆盖）
 3. `mailbox_pick` 返回内容与信封一致
-4. `mailbox_reply` 后发信方能在 `mail_list` 看到状态变化（取决于【待决 1】）
+4. `mailbox_reply` 后发信方能在 `mail_list` 看到 `pickedAt`，但 status 不变
 5. 非 `noCliReason` 的 external 角色**拒绝**走 MCP（边界校验）
+6. **`pickedAt` 写入后，`status`/`deliveredAt`/`readAt` 一个都不变**
+7. **`pickedAt` 存在时背压仍然生效**（发第二封仍被 `PAIR_OUTSTANDING` 挡）
 
-## 九、待人类裁决后才能动的部分
+## 九、剩余待确认
 
-- 第四节的三个决策
-- 第八节验证计划的第 4 条
-- 进程形态确定后的启动方式与配置项
+三个决策已定。**只剩一个**：
 
-**在此之前，不改代码。**
+- **`.bridge-seen.json` 的处理方式（第四节之二 A/B/C）**
+
+这一条涉及改动别人正在用的桥接，我不擅自决定。其余部分可以开工。
