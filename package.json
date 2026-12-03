@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-orchestrator",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Session orchestration for DeepSeek Harness: create and hand off sessions, jump between them, write letters with receipts through a workspace mailbox, form session groups, and manage all of it from a settings page. Host half plus browser half.",
   "type": "module",
   "main": "lib/index.js",
@@ -27,6 +27,8 @@
     "tools/_auto-succession-test-body.mjs",
     "tools/auto-succession-test.mjs",
     "tools/_permit-window-test-body.mjs",
+    "tools/_external-peer-test-body.mjs",
+    "tools/external-peer-test.mjs",
     "tools/privacy-check.mjs",
     "tools/tool-schema-test.mjs",
     "tools/_tool-schema-test-body.mjs",

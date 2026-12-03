@@ -1,0 +1,132 @@
+/**
+ * 外部平台虚拟角色（无 sessionId）的投递测试。
+ *
+ * 覆盖：真会话走 prompt 不受影响；外部角色走落盘 external-outbox；名字解析不投错；
+ * 外部角色不被好友清扫误删。
+ */
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { apply } from '../lib/index.js'
+
+let failed = 0
+const lines = []
+const check = (name, ok, detail) => {
+  lines.push((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : ''))
+  if (!ok) failed += 1
+}
+
+const root = await mkdtemp(join(tmpdir(), 'ext-peer-'))
+const wsCwd = join(root, 'ws')
+const extCwd = join(root, 'ext-ws')
+await mkdir(join(root, 'inbox'), { recursive: true })
+await mkdir(wsCwd, { recursive: true })
+await mkdir(extCwd, { recursive: true })
+
+const prompts = []
+const registered = []
+const sessions = new Map([['session-real', { header: { id: 'session-real', cwd: wsCwd } }]])
+const controller = {
+  async prompt(request) { prompts.push(request); return { ok: true } },
+  async state() { return { running: false } },
+  async resolveAgent(id) { return { agent: { id } } },
+}
+const persistence = { async stat(id) { return sessions.get(id) }, async list() { return [...sessions.values()] } }
+const registry = { list() { return [] }, async resolveByPath(p) { return { id: 'ws', path: p } }, async archiveSession() {} }
+
+await writeFile(
+  join(root, 'friends.json'),
+  JSON.stringify({
+    'dsh-console-leader-plan': { sessionId: 'session-real', cwd: wsCwd, updatedAt: new Date(Date.now() - 3600e3).toISOString() },
+    '豆包工作-console-工兵': { sessionId: 'external:doubao-dsh-console', cwd: extCwd, updatedAt: new Date(Date.now() - 3600e3).toISOString() },
+  }),
+  'utf8',
+)
+
+const ctx = {
+  get: (key) => {
+    if (key === 'sessionController') return controller
+    if (key === 'sessionPersistence') return persistence
+    if (key === 'workspaceRegistry') return registry
+    if (key === 'tools') return { register: (def) => { registered.push(def); return () => {} } }
+    if (key === 'commands') return { register: () => () => {} }
+    if (key === 'connection') return { requestRejection: () => undefined }
+    return undefined
+  },
+  on: () => () => {},
+  effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
+}
+
+apply(ctx, { dir: root, dispatcher: true, pollMs: 50, sweepFriends: false, allowCrossWorkspace: true, courierIntervalMs: 0 })
+
+const submit = async (payload) => {
+  const id = 'ext-' + randomUUID().slice(0, 8)
+  await writeFile(join(root, 'inbox', id + '.json'), JSON.stringify({ id, ...payload }), 'utf8')
+  const out = join(root, 'outbox', id + '.json')
+  const deadline = Date.now() + 10000
+  while (Date.now() < deadline) {
+    try { return JSON.parse(await readFile(out, 'utf8')) } catch { await new Promise((r) => setTimeout(r, 40)) }
+  }
+  return { ok: false, error: { code: 'TEST_TIMEOUT' } }
+}
+
+// 1) 真会话：仍然走 prompt
+const realSend = await submit({
+  action: 'mail_send', owner: 'lead', peer: 'dsh-console-leader-plan',
+  type: 'S-PROGRESS', body: '真实会话投递', senderSessionId: 'session-real',
+})
+check('真会话 mail_send 仍走 prompt', realSend.ok === true && realSend.push && realSend.push.via === 'prompt', JSON.stringify(realSend.push || realSend.error))
+
+// 2) 外部角色：不 prompt，落 external-outbox
+prompts.length = 0
+const extSend = await submit({
+  action: 'mail_send', owner: 'lead', peer: '豆包工作-console-工兵',
+  type: 'T-ASSIGN', body: '外部虚拟角色投递',
+})
+check('外部角色 mail_send 成功', extSend.ok === true, JSON.stringify(extSend.error || extSend.ok))
+check('外部角色不走 prompt', prompts.length === 0, String(prompts.length))
+const outboxDir = join(extCwd, '.dsh-mail', 'external-outbox')
+let outboxFiles = []
+try { outboxFiles = await readdir(outboxDir) } catch {}
+check('落在收信方 external-outbox', outboxFiles.length >= 1, JSON.stringify(outboxFiles))
+let payload = null
+if (outboxFiles.length > 0) payload = JSON.parse(await readFile(join(outboxDir, outboxFiles[0]), 'utf8'))
+// 外部通道与真会话同构：推的是**索引**（mail_id + 信封路径），不注入正文。
+// 正文在信封里，外部按路径去读——这样两边语义一致，也避免把 2KB 正文塞进提示。
+check('外部投递带目标与 mail_id 索引', Boolean(payload) && payload.to === 'external:doubao-dsh-console' && /〔信箱·M-\d{8}-\d{4}〕/.test(payload.text || ''), JSON.stringify(payload && { to: payload.to, text: String(payload.text || '').slice(0, 40) }))
+const envelopeDir = join(extCwd, '.dsh-mail', 'envelope')
+let envelopeFiles = []
+try { envelopeFiles = await readdir(envelopeDir) } catch {}
+check('外部角色也留了信封副本', envelopeFiles.some((f) => f.endsWith('.to.md')), JSON.stringify(envelopeFiles))
+
+// 3) session_tell 到外部角色：工具层直接执行（不经队列），所以直接调工具定义。
+prompts.length = 0
+const tellTool = registered.find((tool) => tool && tool.name === 'session_tell')
+check('session_tell 已注册', Boolean(tellTool), registered.map((t) => t && t.name).join(','))
+let extTell = null
+if (tellTool) {
+  extTell = await tellTool.execute({ name: '豆包工作-console-工兵', text: '口信测试' }, { agent: { id: 'session-real' }, signal: new AbortController().signal })
+}
+check('外部角色 session_tell 成功且走 external', Boolean(extTell) && extTell.ok === true && extTell.via === 'external', JSON.stringify(extTell && (extTell.error || { via: extTell.via })))
+check('外部 session_tell 不调 prompt', prompts.length === 0, String(prompts.length))
+
+// 4) 外部角色不被好友清扫误删
+await submit({ action: 'sweep_friends', force: true })
+const tableAfter = JSON.parse(await readFile(join(root, 'friends.json'), 'utf8'))
+check('外部角色没被好友清扫删掉', Boolean(tableAfter['豆包工作-console-工兵']), Object.keys(tableAfter).join(','))
+check('真会话没被误删', Boolean(tableAfter['dsh-console-leader-plan']), Object.keys(tableAfter).join(','))
+
+// 5) mail_friends 标出 external
+const friends = await submit({ action: 'mail_friends' })
+const extRow = (friends.friends || []).find((row) => row.name === '豆包工作-console-工兵')
+check('mail_friends 标出 external:true', Boolean(extRow && extRow.external === true), JSON.stringify(extRow))
+const realRow = (friends.friends || []).find((row) => row.name === 'dsh-console-leader-plan')
+check('真会话不带 external 标记', Boolean(realRow && realRow.external === undefined), JSON.stringify(realRow))
+
+console.log(lines.join('\n'))
+console.log('')
+console.log('外部虚拟角色测试：' + (lines.length - failed) + ' 通过 / ' + failed + ' 失败')
+await rm(root, { recursive: true, force: true })
+process.exit(failed ? 1 : 0)

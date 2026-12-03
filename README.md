@@ -535,6 +535,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 | 版本 | 日期 | 主题 |
 |---|---|---|
+| `0.3.7` | 2026-12-03 | **支持外部平台虚拟角色**：没有 DSH 会话的外部 agent（如豆包工作）以 `external:` 前缀注册进好友表，可被寻址；发给它的信与口信落盘到 `<对方工作区>/.dsh-mail/external-outbox/` 由外部桥接轮询取走，真会话仍走正常 prompt。外部角色不参与好友清扫，`mail_friends` 标 `external:true` |
 | `0.3.6` | 2026-12-01 | **新增会话交接能力**：`archive_session`（归档已退役的旧会话，只许 `[旧]` 或交接配对、拒绝归档自己、同区限制、写留痕并立即释放名字）+ `auto_succession` 工具与 `autoSuccession` 设置（新会话接管身份、旧会话标 `[旧]`，需同时开启 `allowAgentCreateSession`）。同时修复：索引并发丢更新、Windows 状态文件瞬时锁、文案统一为「交接」。 |
 | `0.3.5` | 2026-11-30 | **信使提醒改三方术语**（发信方 / 收信方 / 信使，不再用「你 / 我」）；**身份以注册 ID 为准**，末尾单独一行给全部会话 ID；**修索引并发丢更新**（`archive()` 多条路径同时写 `_index.json`，会出现一侧已撤销、另一侧还停在处理中） |
 | `0.3.4` | 2026-11-27 | **修复跨工作区门控**（`mail_send` 带 `peerSessionId` 不再绕过 `allowCrossWorkspace`，跨区尝试写审计）；**明确授权建会话**（「已授权可以建立新会话」等句子一次性放行，报错回显授权句和重试方式） |
