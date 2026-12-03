@@ -33,6 +33,8 @@
     "tools/_auto-name-test-body.mjs",
     "tools/auto-name-test.mjs",
     "tools/tool-schema-test.mjs",
+    "tools/_cold-load-test-body.mjs",
+    "tools/cold-load-test.mjs",
     "tools/_tool-schema-test-body.mjs",
     "tools/mail-index-repair.mjs"
   ],
