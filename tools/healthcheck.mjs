@@ -41,6 +41,8 @@ run('断言 external-peer-test', [join(root, 'tools/external-peer-test.mjs')])
 run('断言 auto-name-test', [join(root, 'tools/auto-name-test.mjs')])
 // 冷加载冒烟：模拟重启后的全新模块图，抓「用了没 import」这类热重载掩盖的缺陷。
 run('断言 cold-load-test', [join(root, 'tools/cold-load-test.mjs')])
+// 定时任务随会话迁移 + 自查（target 必须在 patch 里）
+run('断言 schedule-migrate-test', [join(root, 'tools/schedule-migrate-test.mjs')])
 // 授权窗口翻页：这段逻辑失效是静默的（长会话里人类自己的请求被门控拦掉），
 // 必须进自检，否则单靠 mail-push-test 全绿也发现不了。
 run('断言 permit-window-test', [join(root, 'tools/permit-window-test.mjs')])
