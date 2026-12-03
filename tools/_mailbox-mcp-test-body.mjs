@@ -57,6 +57,8 @@ const pick1 = await submit({ action: 'mailbox_pick', cwd: ext, client: 'test-cli
 check('pick 返回 1 封', pick1.ok === true && pick1.picked.length === 1, JSON.stringify({ ok: pick1.ok, n: (pick1.picked || []).length, skipped: pick1.skipped }))
 check('pick 内容与信件一致', pick1.picked && pick1.picked[0] && pick1.picked[0].body.includes('给外部的一封信'), JSON.stringify(pick1.picked && pick1.picked[0] && pick1.picked[0].body))
 
+check('pick 带出信封路径', Boolean(pick1.picked && pick1.picked[0] && pick1.picked[0].envelope && pick1.picked[0].envelope.endsWith('.to.md')), String(pick1.picked && pick1.picked[0] && pick1.picked[0].envelope))
+
 // 2) 再 pick：不应重复返回
 const pick2 = await submit({ action: 'mailbox_pick', cwd: ext, client: 'test-client' })
 check('已取过的不再返回', pick2.ok === true && pick2.picked.length === 0, JSON.stringify({ n: (pick2.picked || []).length }))
