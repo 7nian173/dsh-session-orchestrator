@@ -30,6 +30,8 @@
     "tools/_external-peer-test-body.mjs",
     "tools/external-peer-test.mjs",
     "tools/privacy-check.mjs",
+    "tools/_auto-name-test-body.mjs",
+    "tools/auto-name-test.mjs",
     "tools/tool-schema-test.mjs",
     "tools/_tool-schema-test-body.mjs",
     "tools/mail-index-repair.mjs"

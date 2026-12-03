@@ -543,7 +543,8 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 | `parseRetryDelayMs` | `400` | 每次重试的间隔 |
 | `notifyToken` | `''` | `/session-bridge/notify` 的共享令牌，留空不校验 |
 | `dispatcher` | `true` | 是否跑轮询与路由；预设里的工具实例设 `false` |
-| `childNamePrefix` | `''` | 自动注册名的额外前缀（可空） |
+| `childNamePrefix` | `'dsh-'` | 自动注册名前缀（已含平台段，不会重复拼） |
+| `platformName` | `'dsh'` | 自动名里的平台段；外部平台安装可改成自己的 |
 | `backTtlMs` | `1800000` | 一次跳转后，返回按钮保留多久 |
 | `autoJump` | `true` | 允许排队的界面跳转 |
 
