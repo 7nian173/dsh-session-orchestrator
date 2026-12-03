@@ -138,6 +138,29 @@ check('外部 session_tell 不调 prompt', prompts.length === 0, String(prompts.
   check('超时后外部角色信不转待办', !entry || entry.status !== 'blocked', JSON.stringify({ status: entry && entry.status, sent: sent && sent.mailId }))
 }
 
+// 3.7) 老信没有 pushedAt 时，也不能被判 ack 超时
+//      （2026-12-04 实测：加了 && pushedAt 的条件 → 重启后 6 封老信集体变 blocked）
+{
+  const l = await submit({
+    action: 'mail_send', owner: 'lead', peer: '豆包工作-console-工兵',
+    type: 'S-PROGRESS', body: '无 pushedAt 的老信', timeoutMs: 500,
+  })
+  // 手动抹掉 pushedAt，模拟重启前投递的老信
+  const box = join(extCwd, '.dsh-mail')
+  const led = JSON.parse(await readFile(join(box, '_letters.json'), 'utf8'))
+  const rows = Array.isArray(led) ? led : led.letters || []
+  const rec = rows.find((r) => r.id === l.mailId)
+  if (rec) {
+    delete rec.pushedAt
+    await writeFile(join(box, '_letters.json'), JSON.stringify(led, null, 2), 'utf8')
+  }
+  await new Promise((r) => setTimeout(r, 1400))
+  const after = JSON.parse(await readFile(join(box, '_letters.json'), 'utf8'))
+  const rows2 = Array.isArray(after) ? after : after.letters || []
+  const rec2 = rows2.find((r) => r.id === l.mailId)
+  check('没有 pushedAt 的老信也不被判超时', rec2 && rec2.status !== 'blocked', String(rec2 && rec2.status))
+}
+
 // 4) 外部角色不被好友清扫误删
 await submit({ action: 'sweep_friends', force: true })
 const tableAfter = JSON.parse(await readFile(join(root, 'friends.json'), 'utf8'))
