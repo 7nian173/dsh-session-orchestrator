@@ -38,7 +38,9 @@
     "tools/_tool-schema-test-body.mjs",
     "tools/_schedule-migrate-test-body.mjs",
     "tools/schedule-migrate-test.mjs",
-    "tools/mail-index-repair.mjs"
+    "tools/mail-index-repair.mjs",
+    "tools/mailbox-mcp-test.mjs",
+    "tools/_mailbox-mcp-test-body.mjs"
   ],
   "keywords": [
     "deepseek-harness",

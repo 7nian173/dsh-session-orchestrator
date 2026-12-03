@@ -43,6 +43,7 @@ run('断言 auto-name-test', [join(root, 'tools/auto-name-test.mjs')])
 run('断言 cold-load-test', [join(root, 'tools/cold-load-test.mjs')])
 // 定时任务随会话迁移 + 自查（target 必须在 patch 里）
 run('断言 schedule-migrate-test', [join(root, 'tools/schedule-migrate-test.mjs')])
+run('断言 mailbox-mcp-test', [join(root, 'tools/mailbox-mcp-test.mjs')])
 // 授权窗口翻页：这段逻辑失效是静默的（长会话里人类自己的请求被门控拦掉），
 // 必须进自检，否则单靠 mail-push-test 全绿也发现不了。
 run('断言 permit-window-test', [join(root, 'tools/permit-window-test.mjs')])
