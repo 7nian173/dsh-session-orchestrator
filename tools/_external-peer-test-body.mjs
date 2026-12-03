@@ -125,6 +125,19 @@ check('外部 session_tell 不调 prompt', prompts.length === 0, String(prompts.
   prompts.length = 0
 }
 
+// 3.6) 外部角色不会因为「没回执」被打成待办（它们永远不回执）
+{
+  const sent = await submit({
+    action: 'mail_send', owner: 'lead', peer: '豆包工作-console-工兵',
+    type: 'S-PROGRESS', body: '超时豁免测试', timeoutMs: 1000,
+  })
+  await new Promise((r) => setTimeout(r, 1800))
+  const table = JSON.parse(await readFile(join(root, 'friends.json'), 'utf8'))
+  const idx = JSON.parse(await readFile(join(extCwd, '.dsh-mail', '_index.json'), 'utf8').catch(() => '{}'))
+  const entry = sent && sent.mailId ? idx[sent.mailId] : null
+  check('超时后外部角色信不转待办', !entry || entry.status !== 'blocked', JSON.stringify({ status: entry && entry.status, sent: sent && sent.mailId }))
+}
+
 // 4) 外部角色不被好友清扫误删
 await submit({ action: 'sweep_friends', force: true })
 const tableAfter = JSON.parse(await readFile(join(root, 'friends.json'), 'utf8'))
