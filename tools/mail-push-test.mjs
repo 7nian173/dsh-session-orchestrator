@@ -19,7 +19,7 @@ const controller = {
     // 存下真实投递文本：端到端断言要靠它反证 indexNotice 的首行格式。
     // 只存 requestId 的话，indexNotice 把标记改坏时套件仍是全绿（2026-11-19 事故）。
     const text = (req.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n')
-    calls.push({ id: req.requestId, hasSignal: !!signal, sessionId: req.sessionId, text })
+    calls.push({ id: req.requestId, hasSignal: !!signal, sessionId: req.sessionId, text, mode: req.mode })
     if (!signal) throw new Error("Cannot read properties of undefined (reading 'throwIfAborted')")
     return { ok: true }
   },
@@ -689,6 +689,12 @@ check('合法 mail_id 正常收信', okId.ok === true && okId.mailId === 'M-2026
     const hits = [...e2eText.matchAll(/〔信箱·(M-\d{8}-\d{4})〕/g)].map((m) => m[1])
     check('真实投递首行含 MARK 标记', hits.includes(id), JSON.stringify({ firstLine, hits }))
     check('首行就是回执标记（不是第二行）', firstLine.includes('〔信箱·' + id + '〕'), JSON.stringify(firstLine))
+    // 信件索引卡必须走 steer（next-step）：让对方在干活时就知道「有信」，
+    // 而不是等整轮结束才发现「刚才那些活白干了」。这是「提示 + 自取」的前提。
+    check('信件索引卡用 steer 投递', e2e.every((call) => call.mode === 'steer'), JSON.stringify(e2e.map((c) => c.mode)))
+    // 信使摘要（form b/c）仍走 queue，不该打断对方
+    const digests = calls.filter((call) => /〔信使·/.test(call.text || ''))
+    check('信使摘要仍用 queue（不打断）', digests.length === 0 || digests.every((call) => call.mode === 'queue'), JSON.stringify(digests.map((c) => c.mode)))
 
     // 端到端反证：把真实文本喂给 noteStep，deliveredAt 必须写上
     const e2eBox = createMailbox({
