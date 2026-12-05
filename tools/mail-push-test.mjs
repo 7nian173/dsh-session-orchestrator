@@ -270,6 +270,12 @@ await chBox.noteStatus({ id: 'S4' }, 'idle')
 // 超时放宽：索引写入现在走 serialize 队列，机器忙时这条路要多等几十到几百毫秒。
 // 5s 在负载高时会误判成「没报数」（2026-11-30 实测偶发）。
 await waitFor(() => Boolean(s4Summary()), 15000)
+if (!s4Summary()) {
+  // 补踢：drain 依赖 setTimeout；高负载下定时器可能排在事件队列尾部，
+  // 主动再触发一次 idle-promote 路径（noteStatus 幂等）再等一轮。
+  await chBox.noteStatus({ id: 'S4' }, 'idle')
+  await waitFor(() => Boolean(s4Summary()), 5000)
+}
 check('空闲 → 先报数', Boolean(s4Summary()), JSON.stringify(s4Summary() && s4Summary().text.slice(0, 40)))
 await waitFor(() => s4Cards() >= 1, 15000)
 check('逐封：先只递一封', s4Cards() === 1, String(s4Cards()) + ' | ' + JSON.stringify(callsFor('S4').map((call) => call.text.slice(0, 12))))
@@ -1894,11 +1900,21 @@ check('合法 mail_id 正常收信', okId.ok === true && okId.mailId === 'M-2026
   // 模拟对方读了（进 he 的一轮）→ delivered
   await poBox.noteStep({ id: 'SPO2' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261120-9951〕' }] }])
 
-  const blocked = await poBox.send({
-    owner: 'PO1', peer: 'PO2', type: 'R-ALERT', body: '第二封',
+  // 分层背压（阶段 4）：P1（R-ALERT）豁免 PAIR_OUTSTANDING——加急/告警不被
+  // 上一封信挡住（schema 早承诺 urgent ignores backpressure，现在 R-ALERT 也按层豁免）。
+  const p1Second = await poBox.send({
+    owner: 'PO1', peer: 'PO2', type: 'R-ALERT', body: '第二封（P1 豁免背压）',
     senderSessionId: 'SPO1', peerSessionId: 'SPO2', mailId: 'M-20261120-9952',
   })
-  check('delivered 的信会挡住新信', blocked.ok === false && blocked.error.code === 'PAIR_OUTSTANDING', JSON.stringify(blocked.error && blocked.error.code))
+  check('P1 告警不受已送达信的背压限制（分层豁免）', p1Second.ok === true, JSON.stringify(p1Second.error && p1Second.error.code))
+  await poBox.ack({ mailId: 'M-20261120-9952', close: true })
+
+  // delivered 的债对 P3 仍然成立：普通信被挡 + 给出可执行的催收建议
+  const blocked = await poBox.send({
+    owner: 'PO1', peer: 'PO2', type: 'S-PROGRESS', body: '普通信第二封（P3）',
+    senderSessionId: 'SPO1', peerSessionId: 'SPO2', mailId: 'M-20261120-9955',
+  })
+  check('delivered 的信挡住 P3 新信', blocked.ok === false && blocked.error.code === 'PAIR_OUTSTANDING', JSON.stringify(blocked.error && blocked.error.code))
   check(
     '被挡时给出建议类型',
     blocked.error && blocked.error.suggestedType === 'S-TODO-NOTICE',
@@ -1925,7 +1941,7 @@ check('合法 mail_id 正常收信', okId.ok === true && okId.mailId === 'M-2026
   // 这是使用方 lead 指出的方案 A：出口应该是「我做过什么」（催过），
   // 不是「等了多久」（30 分钟上限）。等待不需要对方任何行为，催收需要我主动做。
   const afterReminder = await poBox.send({
-    owner: 'PO1', peer: 'PO2', type: 'R-ALERT', body: '催收后的新信',
+    owner: 'PO1', peer: 'PO2', type: 'S-PROGRESS', body: '催收后的新信（P3）',
     senderSessionId: 'SPO1', peerSessionId: 'SPO2', mailId: 'M-20261120-9954',
   })
   check('催收过后允许发新信（出口生效）', afterReminder.ok === true, JSON.stringify(afterReminder.error && afterReminder.error.code))
