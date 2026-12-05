@@ -197,7 +197,8 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 ### 状态字母固定英文，不要翻译
 
 > **送达 ≠ 已读 ≠ 已回。** 三件事分开：信进到对方上下文只算「已送达」，对方明确 `mail_ack` 才算「已回」。
-> `mail_status` 的 `readState` 字段说明走到哪一步：`sent` / `delivered-unread` / `read-unanswered` / `acknowledged`。
+> `mail_status` 的 `readState` 字段说明走到哪一步：`sent` / `delivered-unread` / `read-unanswered` / **`opened-unanswered`** / `acknowledged`。
+> `opened-unanswered` 是最强的「读过没表态」：收信方本人用 `mail_read` 打开了正文（`openedAt`/`openedBy` 记账本），比 `read-unanswered`（只拉过摘要）证据更硬。读到这一步的提醒升级、自动结案都踩它。
 
 | 字母 | 目录 | 含义 |
 |---|---|---|
@@ -213,6 +214,19 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 ### `done` 不可撤销，`acked` 可以
 
 - `acked` 表示**对方明确回过执**。三段用 `deliveredAt`（送达）/ `readAt`（读过）/ `ackedAt`（表态）区分，`mail_status` 的 `readState` 直接告诉你走到哪一步。撤销已 acked 的信会记 `expiredAfterAck: true`。
+
+### 读正文只用 `mail_read`
+
+**收信方读正文，一律调 `mail_read`（入参 mailId），不要直接 read 信封文件。**
+
+这不是风格偏好，是信号问题：插件只观测得到工具调用。`mail_read` 会记 `openedAt` +
+读者会话（账本可查），而直读文件插件完全看不见——后者等于「对方读没读」永远靠猜。
+规则：
+
+- `mail_inbox` 只给**头部摘要**（记 seen 级信号）；正文走 `mail_read`（记 `openedAt`）。
+- 只有**收信方本人**读才留痕；发信方复查、第三者旁观拿得到正文但不记账。
+- `openedAt` 只增不改，重复读不刷新。信封 `.md` 仍在磁盘上（给人类排查用），但 agent 的正确入口是工具。
+- 收信方读完正文若这封信需要处理：回信带 `〔信箱·<mail_id>〕` 或 `mail_ack`；纯告知的信也请 ack 一次，别占住在途名额。
 - `done` 是已结案，撤销请求会被拒。
 
 ---

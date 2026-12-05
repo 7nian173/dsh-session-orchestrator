@@ -32,6 +32,8 @@ for (const file of ['lib/index.js', 'lib/mail.js', 'lib/client.js']) {
 run('断言 mail-push-test', [join(root, 'tools/mail-push-test.mjs')])
 // 跨工作区门控：session_tell 与 mail_send（含 peerSessionId）必须走同一道门。
 run('断言 gate-test', [join(root, 'tools/gate-test.mjs')])
+// openedAt 机械信号（阶段 1）：mail_read 是唯一可观测的「打开正文」口。
+run('断言 mail-read-test', [join(root, 'tools/mail-read-test.mjs')])
 // archive_session：新工具的队列层集成测试（拒绝自己 / 缺理由 / 不存在 / 成功 + 审计 + 名字释放）。
 run('断言 archive-session-test', [join(root, 'tools/archive-session-test.mjs')])
 run('断言 auto-succession-test', [join(root, 'tools/auto-succession-test.mjs')])
