@@ -215,6 +215,28 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 - `acked` 表示**对方明确回过执**。三段用 `deliveredAt`（送达）/ `readAt`（读过）/ `ackedAt`（表态）区分，`mail_status` 的 `readState` 直接告诉你走到哪一步。撤销已 acked 的信会记 `expiredAfterAck: true`。
 
+### 投递分层与收件提醒（信使怎么催）
+
+每封信按内容定层级，决定「怎么投、忙时等不等、怎么催」：
+
+| 层级 | 谁属于这层 | 投递方式 | 忙时 |
+|---|---|---|---|
+| **P0 作废类** | `S-EXPIRE` / 撤销信 | `steer`（下一步骤边界可见） | 直接投，不暂存 |
+| **P1 加急类** | `urgent: true` / `R-ALERT` | `steer` | 直接投，不暂存 |
+| **P2 催收** | `S-TODO-NOTICE` | `steer` | 直接投，但**遵守暂停** |
+| **P3 普通信** | 其余全部 | `queue`（等对方整轮结束） | 照常暂存（busyHoldMs） |
+
+配套的机械信号与节奏：
+
+- **`steeredAt`**：steer 已投出但 `deliveredAt` 还没由 noteStep 确认 = 对方在下一步骤边界之前
+  （典型：卡在长工具调用里）。`mail_status` 暴露 `tier` / `steeredAt` / `steeredGrace`。
+- **长工具宽限**：steered 还没确认送达时，ack 超时**宽限一个窗口**再转待办（只宽限一次，
+  `steeredGrace: true`），不会把「正在长调用」误判成「不理」。
+- **收件提醒**：送达后 `reminderIntervalMs`（默认 120 秒）没被打开 → steer 一条
+  `〔信使·收件提醒〕`；`escalateAfterMs`（默认 240 秒）还没读 → 强提醒
+  （「先暂停当前步骤，核实这封信」）。**上限两次**，读完（`openedAt` / inbox-pull / acked）
+  立即停；两次之后交给 ack-timeout → 待办 → 发信方摘要的既有链路。
+
 ### 发信声明意图：`expects`
 
 **`mail_send` 的 `expects` 字段声明这封信要对方做什么**——机器不猜意图，发信方声明、插件校验：

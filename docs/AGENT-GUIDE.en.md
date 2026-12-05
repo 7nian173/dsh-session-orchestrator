@@ -269,6 +269,23 @@ What that means for you as an agent:
 
 - **Delivered ≠ read ≠ answered**: `deliveredAt` means it landed in the peer's context, `readAt` means the peer read it, `ackedAt` means the peer responded. Three separate timestamps. `mail_status`'s `readState` walks `sent` / `delivered-unread` / `read-unanswered` / **`opened-unanswered`** / `acknowledged`.
 
+### Delivery tiers and recipient reminders
+
+Every letter gets a tier that decides how it is delivered, whether busy targets hold it, and how it is chased:
+
+| Tier | Who | Delivery | When target is busy |
+|---|---|---|---|
+| **P0 cancel** | `S-EXPIRE` / revocation letters | `steer` (visible at the next step boundary) | Delivered directly, never held |
+| **P1 urgent** | `urgent: true` / `R-ALERT` | `steer` | Delivered directly, never held |
+| **P2 chase** | `S-TODO-NOTICE` | `steer` | Delivered directly, but **respects pause** |
+| **P3 normal** | everything else | `queue` (waits for the peer's turn to end) | Held as usual (busyHoldMs) |
+
+Mechanical signals and cadence:
+
+- **`steeredAt`**: steer delivered but `deliveredAt` not yet confirmed by noteStep = the target is before its next step boundary (typically stuck in a long tool call). `mail_status` exposes `tier` / `steeredAt` / `steeredGrace`.
+- **Long-tool grace**: a steered-but-unconfirmed letter gets ONE extra ack-timeout window before moving to 待办 (`steeredGrace: true`) — "stuck in a long call" is not mistaken for "ignored".
+- **Reminder cadence**: delivered + `reminderIntervalMs` (default 120s) without being opened → a steer `〔信使·收件提醒〕`; `escalateAfterMs` (default 240s) still unread → a stronger reminder ("pause current work and verify"). **At most two**; opened / inbox-pulled / acked stops them immediately; after that the existing ack-timeout → 待办 → sender digest chain takes over.
+
 ### Declare intent at send time: `expects`
 
 **The `mail_send` `expects` field declares what this letter needs from the recipient** — the machine never guesses intent; the sender declares, the plugin validates:

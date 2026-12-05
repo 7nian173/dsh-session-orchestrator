@@ -104,7 +104,7 @@ const chCalls = []
 const chController = {
   async prompt(req, signal) {
     if (!signal) throw new Error('signal missing')
-    chCalls.push({ id: String(req.requestId), sessionId: req.sessionId, text: (req.content && req.content[0] && req.content[0].text) || '' })
+    chCalls.push({ id: String(req.requestId), sessionId: req.sessionId, mode: req.mode || 'queue', text: (req.content && req.content[0] && req.content[0].text) || '' })
     return { ok: true }
   },
   async state(request) {
@@ -216,9 +216,16 @@ const urgentPaused = await chSoft.send(chMail('W2', 'V2', 'S51', 'S50', 'M-20261
 check('通道暂停时撤销也只入队', urgentPaused.ok === true && urgentPaused.status !== 'pushed' && urgentPaused.push && urgentPaused.push.deferred === true, JSON.stringify(urgentPaused.push))
 await chSoft.pause({ do: 'resume', cwd: wsCh })
 void pausedUrgentBase
+{
+  // 暂停期入队的撤销信仍带 urgent 标记（通道恢复后优先投）——「暂停优先于加急」
+  // 挡的是投递时机，不是优先级本身。
+  const pausedQueue = JSON.parse(await readFile(join(wsCh, '.dsh-mail', '_courier.json'), 'utf8'))
+  check('暂停入队的加急条目带 urgent 标记', (pausedQueue.items || []).some((item) => item.mailId === 'M-20261118-9402' && item.urgent === true), JSON.stringify((pausedQueue.items || []).map((i) => [i.mailId, i.urgent])))
+}
 
-check('加急条目带 urgent 标记', (expQueue.items || []).some((item) => item.mailId === 'M-20261118-9002' && item.urgent === true), JSON.stringify((expQueue.items || []).map((i) => [i.mailId, i.urgent])))
-check('文案带绝对时间戳', (expCalls[0] ? /本信发出于 \d{2}:\d{2}（UTC[+-]\d{2}:\d{2}，本机时区）/.test(expCalls[0].text) : false), expCalls[0] ? expCalls[0].text.slice(0, 44) : '')
+// 分层投递（阶段 4）：busy 不再暂存 P0——撤销信直接 steer，对方在长工具里下一步骤边界也能看到
+check('加急件 busy 时直接 steer（P0 不暂存）', expCalls.length >= 1 && expCalls.every((c) => c.mode === 'steer'), JSON.stringify(expCalls.map((c) => c.mode)))
+check('文案带绝对时间戳', (expCalls[0] ? /（UTC[+-]\d{2}:\d{2}）/.test(expCalls[0].text) : false), expCalls[0] ? expCalls[0].text.slice(0, 60) : '')
 busy2 = false
 
 
@@ -689,9 +696,9 @@ check('合法 mail_id 正常收信', okId.ok === true && okId.mailId === 'M-2026
     const hits = [...e2eText.matchAll(/〔信箱·(M-\d{8}-\d{4})〕/g)].map((m) => m[1])
     check('真实投递首行含 MARK 标记', hits.includes(id), JSON.stringify({ firstLine, hits }))
     check('首行就是回执标记（不是第二行）', firstLine.includes('〔信箱·' + id + '〕'), JSON.stringify(firstLine))
-    // 信件索引卡必须走 steer（next-step）：让对方在干活时就知道「有信」，
-    // 而不是等整轮结束才发现「刚才那些活白干了」。这是「提示 + 自取」的前提。
-    check('信件索引卡用 steer 投递', e2e.every((call) => call.mode === 'steer'), JSON.stringify(e2e.map((c) => c.mode)))
+    // 分层投递（阶段 4）：普通信（P3）走 queue 等整轮结束，不插队打断；
+    // steer 的「提示 + 自取」只留给 P0 作废 / P1 加急 / P2 催收。
+    check('普通信索引卡走 queue（分层投递）', e2e.every((call) => call.mode === 'queue'), JSON.stringify(e2e.map((c) => c.mode)))
     // 信使摘要（form b/c）仍走 queue，不该打断对方
     const digests = calls.filter((call) => /〔信使·/.test(call.text || ''))
     check('信使摘要仍用 queue（不打断）', digests.length === 0 || digests.every((call) => call.mode === 'queue'), JSON.stringify(digests.map((c) => c.mode)))
