@@ -269,6 +269,22 @@ What that means for you as an agent:
 
 - **Delivered ≠ read ≠ answered**: `deliveredAt` means it landed in the peer's context, `readAt` means the peer read it, `ackedAt` means the peer responded. Three separate timestamps. `mail_status`'s `readState` walks `sent` / `delivered-unread` / `read-unanswered` / **`opened-unanswered`** / `acknowledged`.
 
+### Declare intent at send time: `expects`
+
+**The `mail_send` `expects` field declares what this letter needs from the recipient** — the machine never guesses intent; the sender declares, the plugin validates:
+
+| Value | Meaning | Behavior |
+|---|---|---|
+| `none` | Informational | Recipient **opening the body auto-closes** the letter (`autoSettled`) and releases the backpressure slot — no ack needed |
+| `ack` (default) | Needs acknowledgement | Current behavior: reply or `mail_ack` after reading, or the in-flight slot stays held |
+| `decision` | Needs a substantive reply/ruling | Reminders and backpressure treat it as "waiting on the peer" |
+
+Rules:
+
+- Omit = `ack` (backward compatible); illegal values are rejected (`MAIL_INVALID`).
+- **Type-intent coherence**: informational types such as `S-PROGRESS` **cannot** carry `expects=decision` — measured in the field: a progress letter whose body says "you decide" is really waiting for a ruling, but progress types don't demand replies, so reminders and backpressure all misfire. Use `R-PLAN-PROPOSAL` / `T-ASSIGN` instead, or drop to `ack`.
+- `expects=none` letters are marked on the index card ("informational, auto-closes on read"); the `mail_read` `hint` says no ack is needed; `mail_status` rows expose `expects`.
+
 ### Read bodies only via `mail_read`
 
 **When you are the recipient, open letter bodies via `mail_read` (input: mailId) — do not read the envelope file directly.**

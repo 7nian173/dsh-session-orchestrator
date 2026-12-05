@@ -215,6 +215,25 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 - `acked` 表示**对方明确回过执**。三段用 `deliveredAt`（送达）/ `readAt`（读过）/ `ackedAt`（表态）区分，`mail_status` 的 `readState` 直接告诉你走到哪一步。撤销已 acked 的信会记 `expiredAfterAck: true`。
 
+### 发信声明意图：`expects`
+
+**`mail_send` 的 `expects` 字段声明这封信要对方做什么**——机器不猜意图，发信方声明、插件校验：
+
+| 取值 | 含义 | 行为 |
+|---|---|---|
+| `none` | 仅告知 | 收信方**打开正文即自动结案**（`autoSettled`），背压名额当场释放，无需 ack |
+| `ack`（默认） | 需要确认 | 现状行为：读完要回信或 `mail_ack`，否则占住在途名额 |
+| `decision` | 需要实质回复/裁决 | 提醒与背压都按「在等对方」处理 |
+
+规则：
+
+- 不填 = `ack`（兼容旧行为）；非法值直接拒绝（`MAIL_INVALID`）。
+- **类型与意图自洽**：`S-PROGRESS` 这类告知型信件**不能**带 `expects=decision`——
+  实测踩过：进度信正文写「交你定」，实际在等裁决，但进度类不要求回复，
+  提醒和背压全跟着错位。被拒时改用 `R-PLAN-PROPOSAL` / `T-ASSIGN`，或降为 `ack`。
+- `expects=none` 的信**索引卡会标「仅告知，读完自动结案」**，收信方读完 `mail_read`
+  返回的 `hint` 也会说明无需 ack；`mail_status` 的行里能看到 `expects` 字段。
+
 ### 读正文只用 `mail_read`
 
 **收信方读正文，一律调 `mail_read`（入参 mailId），不要直接 read 信封文件。**

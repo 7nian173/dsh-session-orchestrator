@@ -22,6 +22,8 @@
     "tools/gate-test.mjs",
     "tools/_gate-test-body.mjs",
     "tools/_mail-read-test-body.mjs",
+    "tools/_mail-expects-test-body.mjs",
+    "tools/mail-expects-test.mjs",
     "tools/mail-read-test.mjs",
     "tools/_archive-session-test-body.mjs",
     "tools/archive-session-test.mjs",
