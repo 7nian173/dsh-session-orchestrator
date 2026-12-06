@@ -96,26 +96,33 @@ const row1 = (st1.rows || []).find((r) => r.mailId === plain.mailId)
 check('未声明时存显式 ack（默认值）', row1 && row1.expects === 'ack', JSON.stringify({ expects: row1 && row1.expects }))
 const readPlain = await mailRead.execute({ mailId: plain.mailId }, exec('session-b'))
 check('旧式信读完不自动结案', readPlain.ok === true && readPlain.status !== 'acked' && readPlain.readState === 'opened-unanswered', JSON.stringify({ status: readPlain.status, readState: readPlain.readState }))
-// 占着背压：再发第二封应被 PAIR_OUTSTANDING 挡住
-const blocked2 = await mailSend.execute(
-  { owner: 'a', peer: 'b', type: 'S-PROGRESS', body: '第二封应被挡。' },
+// opened-exclusion（阶段 2 语义延伸）：mail_read 打开过的信不再当「未读债」挡新信——
+// 与「已读留痕后不倒计时」同一精神。所以占坑验证必须在 mail_read **之前**做。
+const blockedPreRead = await mailSend.execute(
+  { owner: 'a', peer: 'b', type: 'S-PROGRESS', body: '占坑验证（plain 已 opened，应放行）。' },
   exec('session-a'),
 )
-check('旧式信未 ack 时仍占背压（第二封 PAIR_OUTSTANDING）', blocked2.ok === false && blocked2.error && blocked2.error.code === 'PAIR_OUTSTANDING', JSON.stringify({ code: blocked2.error && blocked2.error.code }))
+check('opened 的信不再占背压（读后解锁）', blockedPreRead.ok === true, JSON.stringify(blockedPreRead.error || { status: blockedPreRead.status }))
+await tool('mail_ack').execute({ mailId: blockedPreRead.mailId, close: true }, exec('session-b'))
 await tool('mail_ack').execute({ mailId: plain.mailId, close: true }, exec('session-b'))
 
 // ── 1b. expects=none 豁免背压（运行时抓到的缺口：P3 未结案时告知信发不出去）──
 {
   // 场景 1 里 9121（普通 P3）已 ack 结案，这里发第二封普通信占坑
-  const occupy = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '普通信占坑', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9005' }, exec('session-a'))
+  const occupy = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '普通信占坑', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9015' }, exec('session-a'))
   check('占坑信发出', occupy.ok === true, JSON.stringify({ status: occupy.status }))
-  const infoEarly = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '告知信（none）', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9006', expects: 'none' }, exec('session-a'))
+  const infoEarly = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '告知信（none）', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9016', expects: 'none' }, exec('session-a'))
   check('expects=none 不被未结案 P3 挡住（背压豁免）', infoEarly.ok === true, JSON.stringify(infoEarly.error || { status: infoEarly.status }))
   // none 信在途不挡后续信：结案占坑的 9005 后，9006（none）还在途，
   // P3 新信应能直接发（none 不算 outstanding——它打开即结案，不占坑）
   await tool('mail_ack').execute({ mailId: occupy.mailId, close: true }, exec('session-b'))
-  const nextP3 = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: 'none 信在途时 P3 照发', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9007' }, exec('session-a'))
+  const nextP3 = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: 'none 信在途时 P3 照发', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9017' }, exec('session-a'))
   check('在途 none 信不挡后续 P3（不占背压）', nextP3.ok === true, JSON.stringify(nextP3.error || { status: nextP3.status }))
+  // 清场：1b 的三封信全部结案——否则 notify-gate（一个目标只叫醒一次）会把
+  // 场景 2 的信全扣成 pending，索引卡不投，后续断言连锁失败
+  for (const id of ['M-20261206-9015', 'M-20261206-9016', 'M-20261206-9017']) {
+    await tool('mail_ack').execute({ mailId: id, close: true }, exec('session-b'))
+  }
 }
 
 // ── 2. expects=none：读完自动结案 + 释放背压 ──
@@ -123,7 +130,8 @@ const info = await mailSend.execute(
   { owner: 'a', peer: 'b', type: 'S-PROGRESS', body: '纯告知：阶段 2 的 changed 文件清单如下。', expects: 'none' },
   exec('session-a'),
 )
-check('expects=none 发信成功', info.ok === true, JSON.stringify({ status: info.status }))
+check('expects=none 发信成功', info.ok === true, JSON.stringify({ status: info.status, push: info.push }))
+if (process.env.DSH_DEBUG_INFLIGHT) console.log('[DBG info.push]', JSON.stringify(info.push))
 const card = prompts.map((p) => p.content && p.content[0] && p.content[0].text).find((t) => t && t.includes(info.mailId))
 check('索引卡标注「仅告知，读完自动结案」', Boolean(card && card.includes('仅告知，读完自动结案')), card && card.split('\n')[1])
 const readInfo = await mailRead.execute({ mailId: info.mailId }, exec('session-b'))
