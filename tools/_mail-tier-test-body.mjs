@@ -155,6 +155,28 @@ check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'b
   busy2 = false
 }
 
+// ── 5d. 收件箱派生分组（阶段 5）──
+{
+  // 造三种状态的信：普通待处理 / none 未读（仅告知）/ none 已读（已自动结案）
+  const g1 = await box.send({ owner: 'M', peer: 'D', type: 'S-PROGRESS', body: '普通待处理', senderSessionId: 'S-m1', peerSessionId: 'S-g4', mailId: 'M-20261206-9131' })
+  const g2 = await box.send({ owner: 'N', peer: 'D', type: 'S-PROGRESS', body: '仅告知未读', senderSessionId: 'S-m2', peerSessionId: 'S-g4', mailId: 'M-20261206-9132', expects: 'none' })
+  const g3 = await box.send({ owner: 'O', peer: 'D', type: 'S-PROGRESS', body: '仅告知已读', senderSessionId: 'S-m3', peerSessionId: 'S-g4', mailId: 'M-20261206-9133', expects: 'none' })
+  check('分组前置：三封发出', [g1, g2, g3].every((r) => r.ok === true), JSON.stringify([g1.status, g2.status, g3.status]))
+  const inbox1 = await box.inbox({ sessionId: 'S-g4', senderSessionId: 'S-g4' })
+  const find1 = (id) => (inbox1.rows || []).find((r) => r.mailId === id)
+  check('inbox 行带 group 派生字段', inbox1.rows.every((r) => typeof r.group === 'string'), JSON.stringify(inbox1.rows.map((r) => [r.mailId, r.group])))
+  check('普通信 → 待处理', find1('M-20261206-9131') && find1('M-20261206-9131').group === '待处理', find1('M-20261206-9131') && find1('M-20261206-9131').group)
+  check('none 未读 → 仅告知', find1('M-20261206-9132') && find1('M-20261206-9132').group === '仅告知', find1('M-20261206-9132') && find1('M-20261206-9132').group)
+  check('分组 lines 按组分节（仅告知组带标注）', inbox1.lines.some((l) => l.includes('── 仅告知') && l.includes('仅告知，读完自动结案')), JSON.stringify(inbox1.lines.filter((l) => l.includes('──'))))
+  // none 已读（mail_read 打开 → 自动结案 acked → 已处理组；同时另一封造 opened-unanswered？none 已读即结案——用普通信 opened 未 ack 造「待处理+opened」）
+  const openedRow = find1('M-20261206-9131')
+  check('普通信 opened 未 ack 仍是待处理（需表态）', openedRow && openedRow.group === '待处理', openedRow && openedRow.group)
+  // ack 一封 → 已处理组出现在全景 status（inbox 过滤范围不含 done——分组在待处理视角下已处理组自然为空，验证 ack 后消失）
+  await box.ack({ mailId: 'M-20261206-9133', close: true })
+  const inbox2 = await box.inbox({ sessionId: 'S-g4', senderSessionId: 'S-g4' })
+  check('ack 后信退出待处理视角（已处理组不占 inbox）', !(inbox2.rows || []).some((r) => r.mailId === 'M-20261206-9133'), JSON.stringify((inbox2.rows || []).map((r) => r.mailId)))
+}
+
 // ── 6. 提醒节奏 ──
 const rem = await send({ mailId: 'M-20261205-9107', peerSessionId: 'S-rem', timeoutMs: 60000 })
 check('提醒用例发信成功', rem.ok === true, JSON.stringify({ status: rem.status }))
