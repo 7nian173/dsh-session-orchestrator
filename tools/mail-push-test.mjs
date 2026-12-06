@@ -264,7 +264,8 @@ check('持有队列落盘', Array.isArray(cj.items) && cj.items.some((item) => i
 
 busy2 = false
 const callsFor = (sid) => chCalls.filter((call) => call.sessionId === sid)
-const s4Cards = () => callsFor('S4').filter((call) => /〔信箱·待收〕/.test(call.text)).length
+// 待收卡两种形态：单封信（noticeTextA，〔信箱·待收〕）与合并聚合卡（noticeTextBatch，共 N 封待收）
+const s4Cards = () => callsFor('S4').filter((call) => /〔信箱·待收〕|共 \d+ 封待收/.test(call.text)).length
 const s4Summary = () => callsFor('S4').find((call) => /封待处理/.test(call.text)) || null
 await chBox.noteStatus({ id: 'S4' }, 'idle')
 // 超时放宽：索引写入现在走 serialize 队列，机器忙时这条路要多等几十到几百毫秒。
@@ -283,9 +284,11 @@ check('逐封：先只递一封', s4Cards() === 1, String(s4Cards()) + ' | ' + J
 await sleep(600)
 check('上一张没被消费 → 不发下一张', s4Cards() === 1, String(s4Cards()))
 
-await chBox.noteStep({ id: 'S4' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261117-8011〕 收到' }] }])
-await waitFor(() => s4Cards() === 2, 15000)
-check('上一张被消费 → 递下一封', s4Cards() === 2, String(s4Cards()))
+// 合并同类项（阶段 4 收口）：待收卡是聚合卡（8011+8012 一张），消费时整块
+// 进上下文，两个 MARK 一起被 noteStep 识别 → 两封一起 delivered
+await chBox.noteStep({ id: 'S4' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261117-8011〕\n〔信箱·M-20261117-8012〕收到' }] }])
+const consumed = await Promise.all(['8011', '8012'].map((tail) => chBox.status({ mailId: 'M-20261117-' + tail })))
+check('聚合卡消费 → 两封一起 delivered', consumed.every((r) => r.rows[0].status === 'delivered'), JSON.stringify(consumed.map((r) => r.rows[0].status)))
 
 // 发信方拿的是聚合摘要：说清原因、给排位，避免把待办读成沉默
 const senderDigest = chCalls.find((call) => /未收到回执不等于收信方不理/.test(call.text))

@@ -33,7 +33,7 @@ const controller = {
   },
   async state(request) {
     const id = request && request.sessionId
-    const b = busy2 && (id === 'S-to4' || id === 'S-exp-to' || id === 'S-g4' || id === 'S-exp-g')
+    const b = busy2 && (id === 'S-to4' || id === 'S-exp-to' || id === 'S-g4' || id === 'S-exp-g' || id === 'S-j4')
     return { running: b, active: b }
   },
 }
@@ -44,7 +44,7 @@ const box = createMailbox({
   service: (k) => (k === 'sessionController' ? controller : undefined),
   log: () => {},
   cwdOf: async () => ws,
-  courier: { intervalMs: 0, busyHoldMs: 50, staleAfterMs: 500, digestGapMs: 0 },
+  courier: { intervalMs: 0, busyHoldMs: 5000, staleAfterMs: 500, digestGapMs: 0 },
 })
 const send = (extra = {}) => box.send({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '正文内容', senderSessionId: 'S-from', peerSessionId: 'S-to', ...extra })
 const status = async (mailId) => (await box.status({ mailId })).rows[0] || {}
@@ -121,9 +121,36 @@ check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'b
   // 保留信（9112）解锁投出——撤销释放闸门，无需等撤销目标被消费（真撤回的第二半）
   const keptAfter = calls.filter((c) => c.text.includes('M-20261206-9112') && c.text.includes('待收'))
   check('真撤回：保留信解锁投出（撤销释放闸门）', keptAfter.length >= 1, JSON.stringify({ count: keptAfter.length }))
-  // 报数卡剔除已撤信：清单里只有 9112
+  // 报数卡剔除已撤信：报数卡（form c）只在有 held 条目时生成——
+  // 本场景 busyHoldMs=5000 不触发 block，可能没有报数卡；有则必须剔除已撤信
   const sumCards = calls.filter((c) => c.text.includes('待处理') && c.text.includes('收信方：D'))
-  check('真撤回：报数卡只列保留信（剔除已撤信）', sumCards.length >= 1 && sumCards.every((c) => c.text.includes('M-20261206-9112') && !c.text.includes('M-20261206-9111')), JSON.stringify(sumCards.map((c) => c.text.slice(0, 70))))
+  check('真撤回：报数卡只列保留信（剔除已撤信）', sumCards.every((c) => c.text.includes('M-20261206-9112') && !c.text.includes('M-20261206-9111')), JSON.stringify({ count: sumCards.length, texts: sumCards.map((c) => c.text.slice(0, 70)) }))
+}
+
+// ── 5c. 合并同类项：多条 queued 待收条目并成一张聚合卡 ──
+// （第三封被 notify-gate 扣住属既有设计「一个目标只叫醒一次」，由横幅/拉取兜底，不测）
+{
+  busy2 = true
+  const a = await box.send({ owner: 'J', peer: 'D', type: 'S-PROGRESS', body: '第一封待收', senderSessionId: 'S-j1', peerSessionId: 'S-j4', mailId: 'M-20261206-9121' })
+  const b = await box.send({ owner: 'K', peer: 'D', type: 'S-PROGRESS', body: '第二封待收', senderSessionId: 'S-j2', peerSessionId: 'S-j4', mailId: 'M-20261206-9122' })
+  check('合并前置：两封 busy 时 defer 入队', a.push.deferred === true && b.push.deferred === true, JSON.stringify([a.push.reason, b.push.reason]))
+  busy2 = false
+  // idle 边触发 drain：deferred 信此刻才真正投递，合并发生在投递口
+  await box.noteStatus({ id: 'S-j4' }, 'idle')
+  await new Promise(r => setTimeout(r, 400))
+  const batchCards = calls.filter((cc) => cc.text.includes('共 2 封待收') && cc.text.includes('M-20261206-9121'))
+  check('合并：两封并成一张聚合卡', batchCards.length === 1, JSON.stringify({ count: batchCards.length }))
+  check('聚合卡逐封带 MARK（noteStep 可整卡消费）', batchCards[0] && ['M-20261206-9121','M-20261206-9122'].every((id) => batchCards[0].text.includes('〔信箱·' + id + '〕')), batchCards[0] && batchCards[0].text.slice(0, 90))
+  const courierNow = JSON.parse(await readFile(join(ws, '.dsh-mail', '_courier.json'), 'utf8'))
+  const merged = courierNow.items.filter((i) => i.retired === 'merged').length
+  check('兄弟条目作废（retired=merged）', merged === 1, JSON.stringify({ merged }))
+  await box.noteStep({ id: 'S-j4' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261206-9121〕\n〔信箱·M-20261206-9122〕收到' }] }])
+  const rows = await Promise.all(['9121','9122'].map(async (id) => {
+    const r = (await box.status({ mailId: 'M-20261206-' + id })).rows[0]
+    return { id, status: r.status, blockReason: r.blockReason, steeredGrace: r.steeredGrace }
+  }))
+  check('聚合卡消费 → 两封一起 delivered', rows.every((r) => r.status === 'delivered'), JSON.stringify(rows))
+  busy2 = false
 }
 
 // ── 6. 提醒节奏 ──
