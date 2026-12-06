@@ -104,6 +104,20 @@ const blocked2 = await mailSend.execute(
 check('旧式信未 ack 时仍占背压（第二封 PAIR_OUTSTANDING）', blocked2.ok === false && blocked2.error && blocked2.error.code === 'PAIR_OUTSTANDING', JSON.stringify({ code: blocked2.error && blocked2.error.code }))
 await tool('mail_ack').execute({ mailId: plain.mailId, close: true }, exec('session-b'))
 
+// ── 1b. expects=none 豁免背压（运行时抓到的缺口：P3 未结案时告知信发不出去）──
+{
+  // 场景 1 里 9121（普通 P3）已 ack 结案，这里发第二封普通信占坑
+  const occupy = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '普通信占坑', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9005' }, exec('session-a'))
+  check('占坑信发出', occupy.ok === true, JSON.stringify({ status: occupy.status }))
+  const infoEarly = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: '告知信（none）', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9006', expects: 'none' }, exec('session-a'))
+  check('expects=none 不被未结案 P3 挡住（背压豁免）', infoEarly.ok === true, JSON.stringify(infoEarly.error || { status: infoEarly.status }))
+  // none 信在途不挡后续信：结案占坑的 9005 后，9006（none）还在途，
+  // P3 新信应能直接发（none 不算 outstanding——它打开即结案，不占坑）
+  await tool('mail_ack').execute({ mailId: occupy.mailId, close: true }, exec('session-b'))
+  const nextP3 = await mailSend.execute({ owner: 'A', peer: 'B', type: 'S-PROGRESS', body: 'none 信在途时 P3 照发', senderSessionId: 'S1', peerSessionId: 'S2', mailId: 'M-20261206-9007' }, exec('session-a'))
+  check('在途 none 信不挡后续 P3（不占背压）', nextP3.ok === true, JSON.stringify(nextP3.error || { status: nextP3.status }))
+}
+
 // ── 2. expects=none：读完自动结案 + 释放背压 ──
 const info = await mailSend.execute(
   { owner: 'a', peer: 'b', type: 'S-PROGRESS', body: '纯告知：阶段 2 的 changed 文件清单如下。', expects: 'none' },
