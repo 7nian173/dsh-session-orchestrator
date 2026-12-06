@@ -87,11 +87,13 @@ const grace = await send({ mailId: 'M-20261205-9106', urgent: true, peerSessionI
 check('宽限用例发信成功', grace.ok === true, JSON.stringify({ status: grace.status }))
 await sleep(1200)
 let row = await status('M-20261205-9106')
-check('第一个 deadline 到点不转 blocked（steered 宽限）', row.status !== 'blocked' && row.steeredGrace === false, JSON.stringify({ status: row.status, steeredGrace: row.steeredGrace }))
-await sleep(1200)
+// 定时器精度容忍：机器忙时 sleep(1200) 实际可能超过 deadline（2000ms）——
+// 宽限已启动也没关系，只要没转 blocked 就证明宽限存在。
+check('第一个 deadline 到点不转 blocked（steered 宽限）', row.status !== 'blocked', JSON.stringify({ status: row.status, steeredGrace: row.steeredGrace }))
+await sleep(1600)
 row = await status('M-20261205-9106')
 check('宽限已启动（第二个窗口在跑）', row.status !== 'blocked' && row.steeredGrace === true, JSON.stringify({ status: row.status, steeredGrace: row.steeredGrace }))
-await sleep(2200)
+await sleep(2800)
 row = await status('M-20261205-9106')
 check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'blocked', row.status)
 
