@@ -33,7 +33,7 @@ const controller = {
   },
   async state(request) {
     const id = request && request.sessionId
-    const b = busy2 && (id === 'S-to4' || id === 'S-exp-to')
+    const b = busy2 && (id === 'S-to4' || id === 'S-exp-to' || id === 'S-g4' || id === 'S-exp-g')
     return { running: b, active: b }
   },
 }
@@ -94,6 +94,37 @@ check('宽限已启动（第二个窗口在跑）', row.status !== 'blocked' && 
 await sleep(2200)
 row = await status('M-20261205-9106')
 check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'blocked', row.status)
+
+// ── 5b. 真撤回：在途闸门按层分 ──
+// P0 撤销信的在途卡不该把同会话 P3 待收卡挡住；撤销后报数卡剔除已撤信
+{
+  busy2 = true
+  const held1 = await box.send({ owner: 'G', peer: 'D', type: 'S-PROGRESS', body: '撤销目标', senderSessionId: 'S-g1', peerSessionId: 'S-g4', mailId: 'M-20261206-9111' })
+  const held2 = await box.send({ owner: 'H', peer: 'D', type: 'S-PROGRESS', body: '保留这封', senderSessionId: 'S-g2', peerSessionId: 'S-g4', mailId: 'M-20261206-9112' })
+  check('真撤回前置：两封 busy 时入队（9111 defer、9112 被在途挡下）', held1.ok === true && held2.ok === true && held1.push.deferred === true && held2.push.deferred === true, JSON.stringify([held1.push.reason, held2.push.reason]))
+  // P0 撤销信：不受在途闸门限制，busy 时直接投出（P0 不暂存）
+  const cancel = await box.send({
+    owner: 'G', peer: 'D', type: 'S-EXPIRE', body: '撤销', senderSessionId: 'S-g1', peerSessionId: 'S-g4',
+    mailId: 'M-20261206-9113', expireOf: 'M-20261206-9111', reason: '真撤回验证',
+  })
+  check('真撤回：P0 撤销信 busy 时直接投出（不暂存）', cancel.ok === true && cancel.push && cancel.push.queued === true, JSON.stringify(cancel.push))
+  // 竞态窗口：busy 结束 → promote → 9111(P3) 先投（卡在途）→ 9113(P0) 必须不被
+  // 9111 的在途卡挡住（P0/P1 豁免闸门）；9112(P3) 被 9111 在途正确挡住。
+  busy2 = false
+  await box.noteStatus({ id: 'S-g4' }, 'idle')
+  await new Promise(r => setTimeout(r, 300))
+  const cancelCards = calls.filter((c) => c.text.includes('M-20261206-9113') && c.mode === 'steer')
+  const keptBefore = calls.filter((c) => c.text.includes('M-20261206-9112') && c.text.includes('待收'))
+  check('真撤回：P0 撤销信立即投出（不被 P3 在途卡挡）', cancelCards.length >= 1, JSON.stringify({ count: cancelCards.length }))
+  // 被撤销目标（9111）的待收卡必须被 retire，不再重投——真撤回的第一半
+  check('真撤回：撤销目标信的待收卡被 retire（不再重投）', calls.every((c) => !(c.text.includes('M-20261206-9111') && c.text.includes('待收'))), JSON.stringify(calls.filter((c) => c.text.includes('M-20261206-9111')).map((c) => c.text.slice(0, 30))))
+  // 保留信（9112）解锁投出——撤销释放闸门，无需等撤销目标被消费（真撤回的第二半）
+  const keptAfter = calls.filter((c) => c.text.includes('M-20261206-9112') && c.text.includes('待收'))
+  check('真撤回：保留信解锁投出（撤销释放闸门）', keptAfter.length >= 1, JSON.stringify({ count: keptAfter.length }))
+  // 报数卡剔除已撤信：清单里只有 9112
+  const sumCards = calls.filter((c) => c.text.includes('待处理') && c.text.includes('收信方：D'))
+  check('真撤回：报数卡只列保留信（剔除已撤信）', sumCards.length >= 1 && sumCards.every((c) => c.text.includes('M-20261206-9112') && !c.text.includes('M-20261206-9111')), JSON.stringify(sumCards.map((c) => c.text.slice(0, 70))))
+}
 
 // ── 6. 提醒节奏 ──
 const rem = await send({ mailId: 'M-20261205-9107', peerSessionId: 'S-rem', timeoutMs: 60000 })
