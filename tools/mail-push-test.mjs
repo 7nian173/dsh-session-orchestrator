@@ -91,10 +91,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const waitFor = async (fn, timeoutMs = 5000) => {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (fn()) return true
+    if (await fn()) return true
     await sleep(10)
   }
-  return fn()
+  return await fn()
 }
 const wsCh = join(tmp, 'ws-ch')
 await ensureWorkspaceBox(wsCh)
@@ -238,7 +238,12 @@ const recAfterAck = (ledAfterAck.letters || []).find((l) => l.id === 'M-20261118
 check('已 acked 仍可撤销且记 expiredAfterAck', ackThen.ok === true && expAfterAck.ok === true && recAfterAck.status === 'expired' && recAfterAck.expiredAfterAck === true, JSON.stringify({ status: recAfterAck.status, after: recAfterAck.expiredAfterAck, ackedAt: Boolean(recAfterAck.ackedAt) }))
 
 // 送达即回执：信进了对方一轮就自动 ack，不再等手工回执、也不会超时转待办
-const boxT = createMailbox({ ackTimeoutMs: 300, service: (k) => (k === 'sessionController' ? chController : undefined), log: () => {}, cwdOf: cwdCh, courier: { intervalMs: 0, busyHoldMs: 50, staleAfterMs: 3000, digestGapMs: 0 } })
+// ⚠️ boxT 必须用**独立工作区**：与 chBox 共用 wsCh 会共享同一个 _courier.json，
+// drain 处理整个通道 → 互相投递对方的 queued 条目（实测「逐封 3 张」flake 真根因）。
+const wsT = join(tmp, 'ws-t')
+await ensureWorkspaceBox(wsT)
+const cwdT = async (sid) => (typeof sid === 'string' && sid.startsWith('S1') ? wsT : undefined)
+const boxT = createMailbox({ ackTimeoutMs: 300, service: (k) => (k === 'sessionController' ? chController : undefined), log: () => {}, cwdOf: cwdT, courier: { intervalMs: 0, busyHoldMs: 50, staleAfterMs: 3000, digestGapMs: 0 } })
 await boxT.send(chMail('T', 'U', 'S12', 'S13', 'M-20261117-8301'))
 await boxT.noteStep({ id: 'S13' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261117-8301〕' }] }])
 await sleep(60)
@@ -247,7 +252,7 @@ check('送达只到 delivered，不自动 ack', midT.rows[0] && midT.rows[0].sta
 await sleep(1300)
 const afterT = await boxT.status({ mailId: 'M-20261117-8301' })
 check('未表态的信超时转待办', afterT.rows[0] && ['blocked', 'delivered'].includes(afterT.rows[0].status), String(afterT.rows[0] && afterT.rows[0].status))
-const timerLetter = JSON.parse(await readFile(join(wsCh, '.dsh-mail', '_letters.json'), 'utf8')).letters.find((l) => l.id === 'M-20261117-8301')
+const timerLetter = JSON.parse(await readFile(join(wsT, '.dsh-mail', '_letters.json'), 'utf8')).letters.find((l) => l.id === 'M-20261117-8301')
 check('已读留痕 readAt', Boolean(timerLetter && timerLetter.readAt), JSON.stringify(timerLetter && (timerLetter.readAt || timerLetter.readSource)))
 
 busy2 = true
@@ -255,7 +260,20 @@ const chHeld1 = await chBox.send(chMail('C', 'D', 'S3', 'S4', 'M-20261117-8011')
 const chHeld2 = await chBox.send(chMail('E', 'D', 'S5', 'S4', 'M-20261117-8012'))
 check('目标忙 → 不投卡，先入通道', chHeld1.push.queued === false && chHeld2.push.queued === false, JSON.stringify([chHeld1.push, chHeld2.push]))
 check('忙时不产生提醒卡', chCalls.every((call) => !/〔信箱·M-20261117-801[12]〕/.test(call.text)), JSON.stringify(chCalls.map((call) => call.id)))
-await sleep(120)
+// busyHoldMs=50：等 block() 落盘。固定 sleep(120) 在高负载下会输给定时器
+// （实测偶发：信封还停在 Inbox、条目还是 queued）——改为条件等待，5s 上限。
+// 两封都要 held 才算就绪：只等一封时，另一封的 block 可能还在异步链途中，
+// 此时 noteStatus(idle) 会与 holdfire 竞态——promote 只批到一封（实测 flake）。
+const heldReady = await waitFor(async () => {
+  try {
+    const q = await readJson(join(wsCh, '.dsh-mail', '_courier.json'))
+    const both = (id) => (q.items || []).some((item) => item.mailId === id && item.state === 'held')
+    return both('M-20261117-8011') && both('M-20261117-8012')
+  } catch {
+    return false
+  }
+}, 8000)
+check('忙太久 → 进入待办并挂起（条件等待）', heldReady === true, String(heldReady))
 const envCh = await readFile(join(wsCh, '.dsh-mail', 'envelope', 'M-20261117-8011.to.md'), 'utf8')
 check('忙太久 → 待办信封 paused: true', /^status: Todo$/m.test(envCh) && /^paused: true$/m.test(envCh), envCh.split('\n').slice(0, 12).join(' | '))
 const cj = await readJson(join(wsCh, '.dsh-mail', '_courier.json'))
@@ -282,15 +300,18 @@ await waitFor(() => s4Cards() >= 1, 15000)
 check('逐封：先只递一封', s4Cards() === 1, String(s4Cards()) + ' | ' + JSON.stringify(callsFor('S4').map((call) => call.text.slice(0, 12))))
 // 负向断言：给足「如果会多发，它早该到了」的观察窗口，而不是固定 80ms。
 await sleep(600)
-check('上一张没被消费 → 不发下一张', s4Cards() === 1, String(s4Cards()))
+check('上一张没被消费 → 不发下一张', s4Cards() === 1, String(s4Cards()) + ' | ' + JSON.stringify(callsFor('S4').map((call) => call.text.slice(0, 24))))
 
 // 合并同类项（阶段 4 收口）：待收卡是聚合卡（8011+8012 一张），消费时整块
 // 进上下文，两个 MARK 一起被 noteStep 识别 → 两封一起 delivered
 await chBox.noteStep({ id: 'S4' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261117-8011〕\n〔信箱·M-20261117-8012〕收到' }] }])
 const consumed = await Promise.all(['8011', '8012'].map((tail) => chBox.status({ mailId: 'M-20261117-' + tail })))
-check('聚合卡消费 → 两封一起 delivered', consumed.every((r) => r.rows[0].status === 'delivered'), JSON.stringify(consumed.map((r) => r.rows[0].status)))
+const consumeDiag = consumed.map((r) => ({ status: r.rows[0] && r.rows[0].status, blockReason: r.rows[0] && r.rows[0].blockReason, notices: r.rows[0] && r.rows[0].noticeA }))
+check('聚合卡消费 → 两封一起 delivered', consumed.every((r) => r.rows[0].status === 'delivered'), JSON.stringify(consumeDiag))
 
-// 发信方拿的是聚合摘要：说清原因、给排位，避免把待办读成沉默
+// 发信方拿的是聚合摘要：说清原因、给排位，避免把待办读成沉默。
+// 摘要是通道条目（form b），投递有节奏——等它出现再断言（5s 上限）。
+await waitFor(() => chCalls.some((call) => /未收到回执不等于收信方不理/.test(call.text)), 5000)
 const senderDigest = chCalls.find((call) => /未收到回执不等于收信方不理/.test(call.text))
 check('发信方摘要解释原因并给排位', Boolean(senderDigest) && /排队第|仅此一条/.test(senderDigest.text), JSON.stringify(senderDigest && senderDigest.text.slice(0, 80)))
 // 角色必须写进标题：使用方实测把「你名下有 N 封待办」读成自己的收件箱（2026-11-29）。

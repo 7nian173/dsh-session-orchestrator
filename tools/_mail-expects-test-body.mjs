@@ -131,7 +131,6 @@ const info = await mailSend.execute(
   exec('session-a'),
 )
 check('expects=none 发信成功', info.ok === true, JSON.stringify({ status: info.status, push: info.push }))
-if (process.env.DSH_DEBUG_INFLIGHT) console.log('[DBG info.push]', JSON.stringify(info.push))
 const card = prompts.map((p) => p.content && p.content[0] && p.content[0].text).find((t) => t && t.includes(info.mailId))
 check('索引卡标注「仅告知，读完自动结案」', Boolean(card && card.includes('仅告知，读完自动结案')), card && card.split('\n')[1])
 const readInfo = await mailRead.execute({ mailId: info.mailId }, exec('session-b'))
