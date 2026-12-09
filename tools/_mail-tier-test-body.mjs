@@ -225,6 +225,25 @@ check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'b
   check('events since 游标过滤（未来时刻返回空）', evsSince.count === 0, JSON.stringify({ count: evsSince.count }))
 }
 
+// ── 5f. token 消耗记录（人类 2026-12-09 决定）──
+{
+  const before = await box.metrics({ sessionId: 'S-tok' })
+  const t1 = await box.send({ owner: 'T', peer: 'D', type: 'S-PROGRESS', body: '这是一封用来测 token 消耗的信，mixed English words 12345。', senderSessionId: 'S-tok-send', peerSessionId: 'S-tok', mailId: 'M-20261209-7501' })
+  check('token 前置：发信成功', t1.ok === true, JSON.stringify({ status: t1.status }))
+  const st = (await box.status({ mailId: 'M-20261209-7501' })).rows[0]
+  check('信带 tokensEst（正文 token 估算 > 0）', st && Number(st.tokensEst) > 0, JSON.stringify({ tokensEst: st && st.tokensEst, bodyChars: st && st.bodyChars }))
+  check('信带 injectedTokens（索引卡注入估算 > 0）', st && Number(st.injectedTokens) > 0, JSON.stringify({ injectedTokens: st && st.injectedTokens }))
+  await box.read({ mailId: 'M-20261209-7501', senderSessionId: 'S-tok' })
+  const st2 = (await box.status({ mailId: 'M-20261209-7501' })).rows[0]
+  check('读正文后记 readTokens', st2 && Number(st2.readTokens) > 0, JSON.stringify({ readTokens: st2 && st2.readTokens }))
+  const met = await box.metrics({ sessionId: 'S-tok' })
+  const row = (met.sessions || []).find((x) => x.sessionId === 'S-tok') || {}
+  check('metrics 汇总 tokensReceived > 0', Number(row.tokensReceived) > 0, JSON.stringify({ tokensReceived: row.tokensReceived }))
+  check('metrics 汇总 tokensInjected > 0', Number(row.tokensInjected) > 0, JSON.stringify({ tokensInjected: row.tokensInjected }))
+  check('metrics 汇总 tokensRead > 0', Number(row.tokensRead) > 0, JSON.stringify({ tokensRead: row.tokensRead }))
+  check('metrics totals 含 token 四项', met.totals && ['tokensReceived','tokensSent','tokensInjected','tokensRead'].every((k) => typeof met.totals[k] === 'number'), JSON.stringify(met.totals))
+}
+
 // ── 6. 提醒节奏 ──
 const rem = await send({ mailId: 'M-20261205-9107', peerSessionId: 'S-rem', timeoutMs: 60000 })
 check('提醒用例发信成功', rem.ok === true, JSON.stringify({ status: rem.status }))

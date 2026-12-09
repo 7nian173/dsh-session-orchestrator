@@ -61,7 +61,7 @@
 ```json
 {
   "v": "env/1",
-  "mail_id": "M-20261209-0101",
+  "mail_id": "<示例-mail-id>",
   "type": "T-ASSIGN",
   "from": { "name": "lead", "sessionId": "session-xxxx", "cwd": "<工作区>" },
   "to":   { "name": "豆包工作-console-工兵", "sessionId": "external:doubao-dsh-console", "cwd": "<对方工作区>", "external": true },
@@ -71,7 +71,7 @@
   "links": {},
   "timeline": { "sent_at": "2026-12-09T19:54:23+08:00", "reminder_log": [] },
   "status": "pending",
-  "transport": { "kind": "mcp", "ref": { "endpoint": "100.108.214.59:8789", "message_id": "DSH-TO-DOUBAO-20261209115423" } }
+  "transport": { "kind": "mcp", "ref": { "endpoint": "100.108.214.59:8789", "message_id": "<适配器-msgid>" } }
 }
 ```
 
