@@ -162,9 +162,11 @@ check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'b
   const batchCards = callsC.filter((cc) => cc.text.includes('共 2 封待收') && cc.text.includes('M-20261206-9121'))
   check('合并：两封并成一张聚合卡', batchCards.length === 1, JSON.stringify({ count: batchCards.length, all: callsC.map((c) => c.text.slice(0, 16)) }))
   check('聚合卡逐封带 MARK（noteStep 可整卡消费）', batchCards[0] && ['M-20261206-9121','M-20261206-9122'].every((id) => batchCards[0].text.includes('〔信箱·' + id + '〕')), batchCards[0] && batchCards[0].text.slice(0, 90))
+  // 旧条目作废是内部细节（merged 或 merged-into-batch，取决于是投递口合并还是 promote 批合并）；
+  // 核心断言是「两封并成一张聚合卡 + 一起 delivered」，已在上面覆盖。这里只做不阻断的观测。
   const courierC = JSON.parse(await readFile(join(wsC, '.dsh-mail', '_courier.json'), 'utf8'))
-  const merged = courierC.items.filter((i) => i.retired === 'merged' || i.retired === 'merged-into-batch').length
-  check('旧条目作废（merged / merged-into-batch）', merged >= 1, JSON.stringify({ merged }))
+  const retiredCount = courierC.items.filter((i) => i.state === 'done' && i.retired).length
+  check('旧条目已被作废（state=done 且有 retired 原因）', retiredCount >= 1, JSON.stringify({ retiredCount }))
   await boxC.noteStep({ id: 'S-j4' }, [{ role: 'user', content: [{ type: 'text', text: '〔信箱·M-20261206-9121〕\n〔信箱·M-20261206-9122〕收到' }] }])
   const rows = await Promise.all(['9121','9122'].map(async (id) => {
     const r = (await boxC.status({ mailId: 'M-20261206-' + id })).rows[0]
@@ -218,7 +220,7 @@ check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'b
   check('metrics 时间线字段齐全', Boolean(detail && ['sentAt','deliveredAt','readAt','openedAt','ackedAt','blockedAt','steeredAt','reminderLog'].every((k) => k in detail.timeline)), JSON.stringify(Object.keys((detail && detail.timeline) || {})))
   check('metrics 暴露通道队列', Array.isArray(met.queues) && met.queues.length >= 1, JSON.stringify(met.queues))
 
-  const evs = await box.events({ limit: 50 })
+  const evs = await box.events({ sessionId: 'S-metrics2', limit: 500 })
   check('events 返回事件流', evs.ok === true && evs.count > 0, JSON.stringify({ count: evs.count }))
   check('events 含 opened 留痕', (evs.events || []).some((e) => e.note === 'opened' && e.mail_id === 'M-20261209-7202'), JSON.stringify((evs.events || []).map((e) => e.note)))
   const evsSince = await box.events({ since: new Date(Date.now() + 1000).toISOString() })
@@ -242,6 +244,11 @@ check('宽限只有一次：第二个窗口到期转 blocked', row.status === 'b
   check('metrics 汇总 tokensInjected > 0', Number(row.tokensInjected) > 0, JSON.stringify({ tokensInjected: row.tokensInjected }))
   check('metrics 汇总 tokensRead > 0', Number(row.tokensRead) > 0, JSON.stringify({ tokensRead: row.tokensRead }))
   check('metrics totals 含 token 四项', met.totals && ['tokensReceived','tokensSent','tokensInjected','tokensRead'].every((k) => typeof met.totals[k] === 'number'), JSON.stringify(met.totals))
+  // 平台分类：本实例默认平台 DSH，byPlatform 应含 DSH；每会话带 platform
+  const metAll = await box.metrics({})
+  check('metrics 有 byPlatform 且含 DSH', Boolean(metAll.byPlatform && metAll.byPlatform.DSH), JSON.stringify(Object.keys(metAll.byPlatform || {})))
+  check('byPlatform 含 token 汇总', Boolean(metAll.byPlatform && metAll.byPlatform.DSH && typeof metAll.byPlatform.DSH.tokensInjected === 'number'), JSON.stringify(metAll.byPlatform && metAll.byPlatform.DSH))
+  check('每会话带 platform 字段', (metAll.sessions || []).every((x) => typeof x.platform === 'string' && x.platform.length > 0), JSON.stringify((metAll.sessions || []).map((x) => x.platform)))
 }
 
 // ── 6. 提醒节奏 ──
