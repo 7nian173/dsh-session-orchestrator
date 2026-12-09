@@ -31,8 +31,8 @@
 | `v` | string | ✓ | 信封版本，如 `env/1` | 新增 |
 | `mail_id` | string | ✓ | `M-YYYYMMDD-NNNN`，全局唯一，同时是幂等键 | `letter.id` |
 | `type` | string | ✓ | `S-PROGRESS`/`R-PLAN-PROPOSAL`/`T-ASSIGN`/`S-ACK`/`S-TODO-NOTICE`/`S-EXPIRE`/… | `letter.type` |
-| `from` | object | ✓ | `{ name, sessionId, cwd }` 发信方身份 | `from/fromSession/fromCwd` |
-| `to` | object | ✓ | `{ name, sessionId, cwd, external? }` 收信方身份；`external:true` 表示无会话外部角色 | `to/toSession/toCwd` |
+| `from` | object | ✓ | `{ name, sessionId, cwd, platform }` 发信方身份（**platform** 供 token 分账，如 DSH/Claude Code） | `from/fromSession/fromCwd/platform` |
+| `to` | object | ✓ | `{ name, sessionId, cwd, platform, external? }` 收信方身份；`external:true` 表示无会话外部角色 | `to/toSession/toCwd/toPlatform` |
 | `subject` | string |  | 标题（外部 GUI 用） | 新增（MCP `subject`） |
 | `body` | string | ✓ | 正文 | `letter.body` |
 | `expects` | enum |  | `none` / `ack` / `decision`（默认 `ack`） | `letter.expects` |
