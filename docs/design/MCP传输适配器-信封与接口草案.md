@@ -71,7 +71,7 @@
   "links": {},
   "timeline": { "sent_at": "2026-12-09T19:54:23+08:00", "reminder_log": [] },
   "status": "pending",
-  "transport": { "kind": "mcp", "ref": { "endpoint": "100.108.214.59:8789", "message_id": "<适配器-msgid>" } }
+  "transport": { "kind": "mcp", "ref": { "endpoint": "<总邮局地址:端口>", "message_id": "<适配器-msgid>" } }
 }
 ```
 
