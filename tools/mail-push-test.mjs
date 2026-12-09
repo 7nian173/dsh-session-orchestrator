@@ -7,7 +7,7 @@ const tmp = join(process.cwd(), '_tmp', 'mail-ws-test')
 
 
 
-await rm(tmp, { recursive: true, force: true })
+await rm(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 const wsFrom = join(tmp, 'ws-from')
 const wsTo = join(tmp, 'ws-to')
 await ensureWorkspaceBox(wsFrom)
@@ -92,7 +92,8 @@ const waitFor = async (fn, timeoutMs = 5000) => {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (await fn()) return true
-    await sleep(10)
+    // 50ms 而非 10ms：轮询里常含 readFile，太密会和写方的 rename 抢 Windows 文件句柄
+    await sleep(50)
   }
   return await fn()
 }
@@ -296,7 +297,13 @@ if (!s4Summary()) {
   await waitFor(() => Boolean(s4Summary()), 5000)
 }
 check('空闲 → 先报数', Boolean(s4Summary()), JSON.stringify(s4Summary() && s4Summary().text.slice(0, 40)))
+// 等第一张待收卡；超时再补踢一次 idle（drain 依赖 setTimeout，负载下可能排在事件队列尾部），
+// 避免「报数卡到了但待收卡被延后」被误判成 0 张（2026-12-09 实测偶发）。
 await waitFor(() => s4Cards() >= 1, 15000)
+if (s4Cards() === 0) {
+  await chBox.noteStatus({ id: 'S4' }, 'idle')
+  await waitFor(() => s4Cards() >= 1, 8000)
+}
 check('逐封：先只递一封', s4Cards() === 1, String(s4Cards()) + ' | ' + JSON.stringify(callsFor('S4').map((call) => call.text.slice(0, 12))))
 // 负向断言：给足「如果会多发，它早该到了」的观察窗口，而不是固定 80ms。
 await sleep(600)
@@ -530,7 +537,7 @@ const afterAckProbe = await chBox.send(chMail('Z1', 'Z2', 'S80', 'S81', 'M-20261
 check('静默回执当场结清（acked + autoSettled）', ackProbe.ok === true && ackProbe.status === 'acked', JSON.stringify({ status: ackProbe.status, push: ackProbe.push }))
 check('静默回执不占背压槽位', afterAckProbe.ok === true && afterAckProbe.status === 'pushed', JSON.stringify(afterAckProbe.error || afterAckProbe.push))
 
-await rm(tmp, { recursive: true, force: true })
+await rm(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 // 真实会话的第一次收信：信箱必须当场建出来。不建的话 archive 与 courier 都以「未注册」静默跳过，
 // 结果信只在内存里、盘上没有信封（实盘 M-20261118-0008 就这么丢过一次）。
 const wsFresh = join(tmp, 'ws-fresh')

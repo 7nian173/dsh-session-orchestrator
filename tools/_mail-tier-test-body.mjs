@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { createMailbox } from '../lib/mail.js'
 
 const root = join(process.cwd(), '_tmp', 'mail-tier-test')
-await rm(root, { recursive: true, force: true })
+await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 await mkdir(join(root, 'ws'), { recursive: true })
 
 const lines = []
@@ -282,7 +282,7 @@ try {
   check('宽限标记落盘（steeredGrace）', false, String(error && error.message))
 }
 
-await rm(root, { recursive: true, force: true })
+await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 console.log(lines.join('\n'))
 console.log('---')
 console.log(failed === 0 ? 'mail-tier-test 通过' : 'mail-tier-test 失败 ' + failed + ' 项')
