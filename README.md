@@ -535,6 +535,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 | 版本 | 日期 | 主题 |
 |---|---|---|
+| `0.3.10` | 2026-12-13 | **建会话与子代理的分界**：`session_init_workspace` / `session_handoff` / `auto_succession` 的工具描述里写明判据——只有需要独立身份（可被寻址、能收信、跨回合存活）才建会话，一次性任务用 `subagent`；pre-step 对「开个助手/新会话」注入同一条判据。新增**闲置创建提醒**：agent 建的会话 `creationIdleMinutes`（默认 30）内一条消息都没有、也没被归档，就给创建者发一次提醒（每会话一次），把误建的空会话变成可见、可清理的东西。 |
 | `0.3.9` | 2026-12-13 | **适配 DSH `0.3.0-rc.1`**（桌面端实测：标题读取、改名、归档名回收、信箱全链路）。**修会话标题改名失败**：`sessionTitle.rename` 要的是活着的 Session 而不是 Agent，原来传 Agent 必抛错并被吞成 `false`，自动交接的 `oldTitleMarked`/`newTitleRenamed` 全是假成功；改走 `sessionController.rename({sessionId,title})`，精简宿主退回 `agent.session`。**修数据根解析**：`DSH_HOME` 指向 profile 目录时 `storages/` 其实在 `~/.dsh`，导致会话标题全读空、已归档会话的名字永远清不掉；新增 `dataHome()` 按「谁真有 `storages/`」判定。`healthcheck` 子进程起不来时记 SKIP（exit 2）而不再冒充断言失败 |
 | `0.3.7` | 2026-12-03 | **自动注册名改为 `<平台>-<项目>-<角色>`**：如 `dsh-Super-agent-leader`，角色段取预设名（`sa-` 前缀去掉）；拿不到预设退回会话尾号，超长截断时保住角色段；`childNamePrefix` 默认 `agent-` → `dsh-`，新增 `platformName`。同时支持外部平台虚拟角色：`external:` 前缀可寻址，投递落盘到 `<对方工作区>/.dsh-mail/external-outbox/`，真会话仍走 prompt | **支持外部平台虚拟角色**：没有 DSH 会话的外部 agent（如豆包工作）以 `external:` 前缀注册进好友表，可被寻址；发给它的信与口信落盘到 `<对方工作区>/.dsh-mail/external-outbox/` 由外部桥接轮询取走，真会话仍走正常 prompt。外部角色不参与好友清扫，`mail_friends` 标 `external:true` |
 | `0.3.6` | 2026-12-01 | **新增会话交接能力**：`archive_session`（归档已退役的旧会话，只许 `[旧]` 或交接配对、拒绝归档自己、同区限制、写留痕并立即释放名字）+ `auto_succession` 工具与 `autoSuccession` 设置（新会话接管身份、旧会话标 `[旧]`，需同时开启 `allowAgentCreateSession`）。同时修复：索引并发丢更新、Windows 状态文件瞬时锁、文案统一为「交接」。 |
