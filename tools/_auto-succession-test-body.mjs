@@ -12,7 +12,7 @@ const check = (name, ok, detail) => {
   if (!ok) failed += 1
 }
 
-async function makeRig(overrides) {
+async function makeRig(overrides, { noControllerRename = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'auto-succ-'))
   const wsCwd = join(root, 'ws')
   await mkdir(join(wsCwd, '.dsh-mail'), { recursive: true })
@@ -22,16 +22,35 @@ async function makeRig(overrides) {
     ['session-old', { header: { id: 'session-old', cwd: wsCwd, agentPreset: 'preset-x' } }],
     ['session-new', { header: { id: 'session-new', cwd: wsCwd } }],
   ])
+  // 标题服务按宿主真实契约打桩：rename(session, title) 只认「活着的 Session 实例」，
+  // 内部有 sessions.get(...) !== session 的身份校验，收到 Agent 会抛
+  // 「is not live in this store」。桩若写成 rename(agent, …) 就会把传参错误掩盖掉——
+  // 2026-12-12 线上正是这样两处改名全 false 而测试仍全绿。
+  const titleService = {
+    rename(session, title) {
+      if (!session || session.live !== true) throw new Error('session "' + (session && session.id) + '" is not live in this store')
+      seen.titles.push({ id: session.id, title: String(title) })
+      return { title: String(title), eventSeq: 1 }
+    },
+  }
+  const liveAgent = (id) => ({ id, session: { id, live: true } })
+  const agentsSvc = { get(id) { return sessions.has(id) ? liveAgent(id) : undefined } }
   const controller = {
     async create(request) { seen.created.push(request); return { sessionId: 'session-new' } },
     async prompt(request) { seen.prompts.push(request); return { ok: true } },
-    async resolveAgent(id) { return { agent: { id } } },
+    async resolveAgent(id) { return { agent: liveAgent(id) } },
     async state() { return { running: false } },
+    // 宿主 session/rename 的真实流程：resolveAgent → sessionTitle.rename(agent.session, title)
+    async rename(request) {
+      const agent = (await controller.resolveAgent(request.sessionId)).agent
+      titleService.rename(agent.session, request.title)
+      return { title: request.title, seq: 1 }
+    },
   }
   const persistence = { async stat(id) { return sessions.get(id) }, async list() { return [...sessions.values()] } }
   const registry = { list() { return [] }, async resolveByPath(p) { return { id: 'ws', path: p } }, async archiveSession() {} }
-  const titleService = { rename(agent, title) { seen.titles.push({ id: agent && agent.id, title }); return { title } } }
-  const agentsSvc = { get(id) { return sessions.has(id) ? { id } : undefined } }
+  // 精简宿主变体：没有 session/rename，只剩 sessionTitle 服务
+  if (noControllerRename) delete controller.rename
   const ctx = {
     get: (key) => {
       if (key === 'sessionController') return controller
@@ -93,6 +112,23 @@ async function makeRig(overrides) {
   const rig = await makeRig({ autoSuccession: true, allowAgentCreateSession: true })
   const res = await rig.submit({ callerSessionId: 'session-ghost' })
   check('调用方不存在 → CALLER_NOT_FOUND', res.ok === false && res.error && res.error.code === 'CALLER_NOT_FOUND', JSON.stringify(res.error && res.error.code))
+  await rm(rig.root, { recursive: true, force: true })
+}
+
+// 4) 精简宿主（没有 sessionController.rename）→ 兜底路径也必须传 live Session
+{
+  const rig = await makeRig({ autoSuccession: true, allowAgentCreateSession: true }, { noControllerRename: true })
+  const res = await rig.submit({ callerSessionId: 'session-old' })
+  check(
+    '无 controller.rename 时兜底仍能标 [旧]（传 agent.session）',
+    res.ok === true && rig.seen.titles.some((t) => t.id === 'session-old' && t.title.startsWith('[旧]')),
+    JSON.stringify(rig.seen.titles),
+  )
+  check(
+    '无 controller.rename 时兜底也能改新会话标题',
+    rig.seen.titles.some((t) => t.id === 'session-new' && t.title === res.newName),
+    JSON.stringify({ titles: rig.seen.titles, newName: res.newName }),
+  )
   await rm(rig.root, { recursive: true, force: true })
 }
 

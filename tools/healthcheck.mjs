@@ -20,6 +20,27 @@ const results = []
 
 function run(name, args) {
   const res = spawnSync(node, args, { cwd: root, encoding: 'utf8' })
+  // 子进程根本没起来 ≠ 断言失败。沙箱/受限令牌下 spawn node 会 EPERM，
+  // 之前这里一律记 FAIL，结果 20 项全红、把真正的断言失败淹在里面
+  // （2026-12-13 实测：同一棵树逐个直跑 body 全绿，healthcheck 却报 18 项失败）。
+  // 现在单独记 SKIP，并且保持「SKIP ≠ 通过」：它们会让 exit code 变成 2，照样不许 push。
+  if (res.error) {
+    const code = res.error.code || 'unknown'
+    const environment = ['EPERM', 'EACCES', 'ENOENT', 'EMFILE', 'EAGAIN', 'ENOSPC'].includes(code)
+    results.push({
+      name,
+      ok: false,
+      skipped: environment,
+      out:
+        '子进程没起来（' + code + '）：' + (res.error.message || '') +
+        (environment ? '\n这是执行环境不允许 spawn node，不是断言失败；请在普通终端重跑。' : ''),
+    })
+    return false
+  }
+  if (typeof res.status !== 'number') {
+    results.push({ name, ok: false, out: '被信号终止: ' + String(res.signal) })
+    return false
+  }
   const ok = res.status === 0
   results.push({ name, ok, out: (res.stdout || '') + (res.stderr || '') })
   return ok
@@ -78,7 +99,15 @@ try {
 }
 
 let failed = 0
+let skipped = 0
 for (const row of results) {
+  if (row.skipped) {
+    skipped += 1
+    console.log('SKIP ' + row.name)
+    const tail = row.out.trim().split(/\r?\n/).slice(-3).join('\n')
+    if (tail) console.log(tail.replace(/^/gm, '    '))
+    continue
+  }
   console.log((row.ok ? 'PASS ' : 'FAIL ') + row.name)
   if (!row.ok) {
     failed += 1
@@ -88,5 +117,14 @@ for (const row of results) {
 }
 
 console.log('')
-console.log(failed === 0 ? 'healthcheck 通过，可以 push' : 'healthcheck 失败 ' + failed + ' 项，不许 push')
-process.exit(failed === 0 ? 0 : 1)
+if (failed > 0) {
+  console.log('healthcheck 失败 ' + failed + ' 项' + (skipped > 0 ? '（另有 ' + skipped + ' 项因环境跳过）' : '') + '，不许 push')
+  process.exit(1)
+}
+if (skipped > 0) {
+  // SKIP ≠ 通过：环境跑不了的断言不能算过，但也不该冒充代码失败。
+  console.log('healthcheck：' + skipped + ' 项断言因执行环境无法 spawn 而跳过（SKIP ≠ 通过），请在普通终端重跑')
+  process.exit(2)
+}
+console.log('healthcheck 通过，可以 push')
+process.exit(0)
