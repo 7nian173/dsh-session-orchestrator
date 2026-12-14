@@ -29,7 +29,13 @@ plugin_manager action=install_bundle target=<插件目录绝对路径>
 
 ### 改过 `.js` 之后要重载
 
-**两条命令，顺序不能反**：
+**首选：点右上角刷新按钮**（装了 `dsh-unlag` 时）。它把宿主插件代码原地换掉，DSH 进程不重启，会话、子代理、排队消息都还在。
+
+- 只换 `lib/*.js`；**加原生能力、改服务声明或权限**这类改动仍需重启应用。
+- 本插件对热重载是安全的：`dispose` 里会断开 MCP 端点的活动连接再释放端口，`reload-safety-test` 守住这条（apply→dispose→apply 两轮）。
+- 想知道 MCP 通道起没起来：`GET /session-bridge/mcp`（`listening / port / lastError`）。
+
+没有刷新按钮时，退回两条命令，**顺序不能反**：
 
 ```
 plugin_manager action=remove_bundle  target=dsh-session-orchestrator
@@ -439,7 +445,9 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 ## 12. 好友名与 `@` 菜单
 
 - 名字规则：1–32 字符，允许字母、数字、`_`、`-`、**汉字**。
-- **自动注册名**格式：`<工作区目录名>-<会话ID后四位>`，例如 `本地-c91e`。工作区前缀不能省。
+- **名字约定：`<平台>-<工作区>-<身份>`**，最长 32 字符，例如 `dsh-so-插件维护`、`claude-dsh-dev`。平台段决定它归哪一类，工作区段决定它在哪一层。
+- **自动注册名**由 `childNamePrefix`（默认 `dsh-`）+ 工作区目录名 + 角色段拼成；旧的两段式名字（如 `proxy-lead`）仍能用，只是工作区段为空。
+- **外部角色**用 `peer_register` 自报，地址形如 `external:doubao-本地-console`（`external:` 只是寻址命名空间，三段式照旧解析）。
 - 一个会话一个主名；重新注册会替换。旧名想保留，可以在 `$DSH_HOME/session-bridge/friends.json` 里为同一 `sessionId` 加第二条记录。
 - **`@` 菜单**：输入框敲 `@`「好友」分类，显示 `注册名 · 会话id`，选中插入原生会话引用 `@[名字](dsh-session:…)`。
 - **归档会话在插件里不存在**：会话被 DSH 归档后，它的好友名立刻失效（`FRIEND_ARCHIVED`），也不再出现在 `sessions` / `/register-peer` 的候选里。后台每 5 分钟清扫一次好友表。**这只是本插件的卫生规则**，DSH 原生会话列表照旧列全部，不要拿这个去解释 DSH 的行为。
@@ -451,6 +459,32 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 - **交互原则：宽进严出。** 人类随手写的输入一律接受并自动补全/清洗，只在真的无法推断时才问；永远不要回「格式错误」「参数不对」，要给候选或已修正的结果。
   - `/register-peer` —— 把**别人**加进好友表。**不要求固定格式**：给会话 id、工作区名、名字任意组合都行；缺的由命令自己补（名字自动取「工作区名-会话尾号」，命中多个就列出候选让人类挑，对不上就列出现有会话）。不要要求人类按模板写。
   两个命令都由宿主 `commands` 服务执行，**不进模型上下文**。
+
+### 12.1 通讯录与能力（0.4.0）
+
+别再靠「是不是 external:」猜对方能不能被叫醒——好友表里现在记着能力。
+
+**查人：`mail_peers` 渐进式披露**（像查组织架构，一级只给计数）
+
+| 调用 | 返回 |
+|---|---|
+| `mail_peers {}` | 平台列表（人数、种类、工作区数） |
+| `mail_peers {platform:"dsh"}` | 该平台的工作区与人数 |
+| `mail_peers {platform:"dsh",workspace:"so"}` | 成员详情（角色、能力、cwd、状态） |
+| `mail_peers {name:"doubao-本地-console"}` | 单个成员（`external:` 可省） |
+
+同一份数据还有只读 HTTP：`GET /session-bridge/peers?platform=&workspace=`。
+分类来自 `<队列根>/connectors.json`（`label / kind / hidden / order`，首次运行自动种一份）。
+
+**能力四项**：`cli`（能跑命令）/ `hooks`（有每步钩子）/ `pull`（`prompt`/`mcp`/`file`/`none`）/ `wake`（`prompt`/`none`）。
+投递只看两条：`wake=prompt` → 推进上下文；否则 `pull` 有值 → 落盘等它来取；
+**两条都没有 → 直接拒收 `E_NO_CHANNEL`**，不写一封没人会看的信。
+
+**对方自报：`peer_register`**（MCP 工具）。工作区一挪，它自己改 cwd 就行，不用人类手改 `friends.json`；
+**只能改自己那一行**，抢别人的名字返回 `E_NAME_TAKEN`。
+
+**接新 harness：`harness_guide {platform}`**。命中适配包（`adapters/*.json`）返回能力、MCP 配置片段、钩子事件；
+没命中就返回可粘贴的自测流程（四问 → 能力卡 → `peer_register`），全套见 `docs/自测-通用.md`。
 
 ---
 
