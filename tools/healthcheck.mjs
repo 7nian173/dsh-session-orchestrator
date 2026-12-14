@@ -64,6 +64,8 @@ run('断言 archive-session-test', [join(root, 'tools/archive-session-test.mjs')
 run('断言 auto-succession-test', [join(root, 'tools/auto-succession-test.mjs')])
 // 误建会话的兜底：空会话闲置 N 分钟后提醒创建者一次，且不重复打扰。
 run('断言 creation-ledger-test', [join(root, 'tools/creation-ledger-test.mjs')])
+// 对外 MCP 端点：initialize / tools-list / 真发一封 / 外部取件（B 方案的单写者入口）。
+run('断言 mcp-endpoint-test', [join(root, 'tools/mcp-endpoint-test.mjs')])
 // 外部平台虚拟角色（无 sessionId）：投递走落盘通道，真会话仍走 prompt。
 run('断言 external-peer-test', [join(root, 'tools/external-peer-test.mjs')])
 // 自动注册名：<平台>-<项目>-<角色>，且三级容错。
