@@ -55,8 +55,8 @@ check('initialize 返回 serverInfo', init.status === 200 && init.json.result &&
 
 const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
 const names = (list.json.result.tools || []).map((t) => t.name)
-check('tools/list 有 6 个工具', names.length === 6, names.join(','))
-check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends'].every((n) => names.includes(n)), names.join(','))
+check('tools/list 有 7 个工具', names.length === 7, names.join(','))
+check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status'].every((n) => names.includes(n)), names.join(','))
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
@@ -72,6 +72,14 @@ check('外部队列有 1 封', files.length === 1, files.join(','))
 const picked = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'mailbox_pick', arguments: { cwd: ext, client: 'test-client' } } })
 const pickValue = JSON.parse(picked.json.result.content[0].text)
 check('mailbox_pick 取到 1 封', pickValue.ok === true && (pickValue.picked || []).length === 1, JSON.stringify({ n: (pickValue.picked || []).length, skipped: pickValue.skipped }))
+
+const readOne = await rpc({ jsonrpc: '2.0', id: 55, method: 'tools/call', params: { name: 'mail_read', arguments: { mailId: pickValue.picked[0].mailId, reader: 'external:test-peer' } } })
+const readValue = JSON.parse(readOne.json.result.content[0].text)
+check('MCP mail_read 带 reader 能记账（opened=true）', readValue.opened === true, JSON.stringify({ opened: readValue.opened, readState: readValue.readState }))
+
+const stat = await rpc({ jsonrpc: '2.0', id: 56, method: 'tools/call', params: { name: 'mail_status', arguments: { mailId: pickValue.picked[0].mailId } } })
+const statValue = JSON.parse(stat.json.result.content[0].text)
+check('MCP mail_status 查单封状态', statValue.ok === true && statValue.mailId === pickValue.picked[0].mailId, JSON.stringify(statValue))
 
 const unknown = await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'nope', arguments: {} } })
 check('未知工具返回 JSON-RPC 错误', unknown.json.error && unknown.json.error.code === -32602, JSON.stringify(unknown.json.error))

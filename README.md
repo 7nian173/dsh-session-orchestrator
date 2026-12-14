@@ -535,6 +535,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 | 版本 | 日期 | 主题 |
 |---|---|---|
+| `0.3.12` | 2026-12-14 | **MCP 端点修正（豆包实测反馈）**：`mail_read` 带 `reader`（自己的地址）才记 openedAt——之前 MCP 调用没带身份，读了永远 `opened:false`/`readState:sent`；`mailbox_reply` 补 `client`；新增第 7 个工具 `mail_status`（按 mailId 查单封）。 |
 | `0.3.11` | 2026-12-14 | **对外 MCP 端点**：插件进程直接在 `127.0.0.1:25860/mcp` 暴露 6 个信箱工具（mail_send / mailbox_pick / mailbox_reply / mail_read / mail_ack / mail_friends），streamable-http，只用一份 `mail.js`、同一本账。**端口独占即单写者**：绑不上就明确报错并退出，绝不在本地再写一份账本；不用 stdio（否则每个客户端拉一份、状态分裂）。其他 harness（豆包、Claude Code 等）只要能加自定义 MCP 就能收发信。 |
 | `0.3.10` | 2026-12-13 | **建会话与子代理的分界**：`session_init_workspace` / `session_handoff` / `auto_succession` 的工具描述里写明判据——只有需要独立身份（可被寻址、能收信、跨回合存活）才建会话，一次性任务用 `subagent`；pre-step 对「开个助手/新会话」注入同一条判据。新增**闲置创建提醒**：agent 建的会话 `creationIdleMinutes`（默认 30）内一条消息都没有、也没被归档，就给创建者发一次提醒（每会话一次），把误建的空会话变成可见、可清理的东西。 |
 | `0.3.9` | 2026-12-13 | **适配 DSH `0.3.0-rc.1`**（桌面端实测：标题读取、改名、归档名回收、信箱全链路）。**修会话标题改名失败**：`sessionTitle.rename` 要的是活着的 Session 而不是 Agent，原来传 Agent 必抛错并被吞成 `false`，自动交接的 `oldTitleMarked`/`newTitleRenamed` 全是假成功；改走 `sessionController.rename({sessionId,title})`，精简宿主退回 `agent.session`。**修数据根解析**：`DSH_HOME` 指向 profile 目录时 `storages/` 其实在 `~/.dsh`，导致会话标题全读空、已归档会话的名字永远清不掉；新增 `dataHome()` 按「谁真有 `storages/`」判定。`healthcheck` 子进程起不来时记 SKIP（exit 2）而不再冒充断言失败 |

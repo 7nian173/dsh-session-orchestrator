@@ -21,7 +21,8 @@
 | `mail_send` | 发信：`owner`（自己）、`peer`（对方）、`type`、`expects`、`body` |
 | `mailbox_pick` | 取自己工作区 `external-outbox` 里的待收信件（标记 pickedBy，不改状态） |
 | `mailbox_reply` | 回执：写一条 ack 请求进对方工作区 |
-| `mail_read` | 读正文（唯一会把信推进到 read 的动作） |
+| `mail_read` | 读正文（唯一会把信推进到 read 的动作）。**必须带 `reader`（自己的地址）**，否则打开不算数（openedAt 空） |
+| `mail_status` | 按 mailId 查单封状态 |
 | `mail_ack` | 结案（只有发信方该关） |
 
 ## 三条规矩（来自 `docs/design/email-mcp-spec.md`）
