@@ -1,12 +1,26 @@
 {
   "id": "antigravity",
   "label": "反重力 / AntiGravity",
-  "match": ["antigravity", "anti-gravity", "反重力"],
-  "capabilities": { "cli": true, "hooks": false, "pull": "mcp", "wake": "none" },
+  "match": [
+    "antigravity",
+    "anti-gravity",
+    "反重力"
+  ],
+  "capabilities": {
+    "cli": true,
+    "hooks": false,
+    "pull": "mcp",
+    "wake": "none"
+  },
   "mcp": {
     "supported": "待自测",
     "how": "这类 IDE 型 Agent 通常有 MCP 设置页或配置文件，但位置因版本而异。按 docs/自测-通用.md 第一步测出来，再把结论填进 connectors.json。",
-    "snippet": { "dsh-mail": { "type": "http", "url": "http://127.0.0.1:25860/mcp" } }
+    "snippet": {
+      "dsh-mail": {
+        "type": "http",
+        "url": "http://127.0.0.1:25860/mcp"
+      }
+    }
   },
   "hooks": {
     "supported": "待自测",
@@ -16,5 +30,6 @@
     "how": "能调 MCP 工具就 peer_register（self: external:antigravity-<工作区>-<身份>）；不能就由这边手写。",
     "naming": "antigravity-<workspace>-<role>。"
   },
-  "verified": false
+  "verified": false,
+  "executables": []
 }

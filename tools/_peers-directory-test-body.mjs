@@ -178,6 +178,11 @@ console.log('\n== 6. 渐进式目录 ==')
 
   const hiddenByConnector = buildDirectory(table, normalizeConnectors({ proxy: { hidden: true } }), {})
   ok(!hiddenByConnector.platforms.some((p) => p.platform === 'proxy'), '连接器可整平台隐藏')
+
+  // 平台名归一化：自报 "Doubao Work" 存成什么形状都要能用 doubao 查到
+  const mixed = { 'external:doubao-本地-console': { sessionId: 'external:doubao-本地-console', platform: 'Doubao Work' } }
+  eq(buildDirectory(mixed, connectors, { platform: 'doubao' }).level, 'workspaces', '平台归一化：doubao 命中 Doubao Work')
+  eq(buildDirectory(mixed, connectors, { platform: 'doubao work' }).level, 'workspaces', '平台归一化：带空格也能命中')
 }
 
 console.log('\n' + (failures.length === 0 ? '✅ 全部通过' : '❌ 失败 ' + failures.length + ' 项') + '（断言 ' + passed + '）')

@@ -495,6 +495,10 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 **接新 harness：`harness_guide {platform}`**（模型工具，与 MCP 同源）。命中适配包（`adapters/*.json`）返回能力、MCP 配置片段、钩子事件；
 没命中就返回可粘贴的自测流程（四问 → 能力卡 → `peer_register`），全套见 `docs/自测-通用.md`。
 
+识别真身**先看程序名（EXE）**，再看它自称什么：`harness_guide {exe:"DoubaoWork.exe"}` 命中 `doubao`，
+`DeepSeek Harness.exe` 命中 `dsh`。适配包的 `executables` 就是干这个的——自称的产品名可能和程序对不上。
+`peer_register` 也可以带 `exe`，服务端会用它把平台段归一化成适配包的规范名。
+
 ---
 
 ## 13. 危险动作

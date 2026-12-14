@@ -128,7 +128,8 @@ metadata:
 
 人类说「让 Claude Code / 豆包 / 某个 AI 接上信箱」时：
 
-1. 先调 `harness_guide {platform}`：命中适配包，就按它给的 MCP 片段 / 钩子事件配；
+1. 先问它的**程序名**（EXE/命令，如 `DoubaoWork.exe`），调 `harness_guide {exe}`：命中适配包，就按它给的 MCP 片段 / 钩子事件配；
+   拿不到程序名再用 `platform` 兜底——自称的产品名可能和程序对不上；
 2. 没命中 → 把它返回的自测四问整段交给对方，测完对方会自己 `peer_register` 落地；
 3. 落地后用 `mail_peers` 确认它出现在对应的平台 / 工作区，再发一封测试信。
 

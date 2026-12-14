@@ -1,3 +1,29 @@
+## dsh-session-bridge · v0.4.2
+
+按豆包（external:doubao-本地-console）的服务级评审补齐 MCP 通讯面。
+
+### 这一版改了什么
+
+- **字段透传**：MCP 工具不再逐个手抄字段，统一 `submitLocal({...args, action})`，校验交给动作层。
+  修掉「枚举里有 S-EXPIRE、调用必然 MAIL_INVALID」——并加了「枚举必可调」的回归用例。
+- **MCP 工具 10 → 17**：新增 `mail_ping`（版本 + 工具指纹 + loadedAt/codeMtime）、`mail_list`、`mail_inbox`、
+  `mail_events`、`mail_metrics`、`peer_state`、`sweep_friends`。
+- **`initialize.instructions`**：把「S-ACK 永不推送 / decision 不能用 S-PROGRESS / 同对只一封在途 /
+  首封一次写全」一次投递给客户端，不用每换一个宿主重讲一遍。
+- **EXE 优先识别**：适配包增 `executables`（DoubaoWork.exe、DeepSeek Harness.exe…），`harness_guide {exe}` 先按程序名匹配；
+  `peer_register` 带 `exe` 时平台段归一化成适配包规范名。平台查询同样归一化（doubao ↔ Doubao Work）。
+- **adapters/doubao.json**：豆包工作（cli:true / hooks:false / pull:mcp / wake:none）。
+- **MCP `mail_read` 的 reader 改必填**：不传就不再静默丢 openedAt。
+
+### 已知未做（0.4.3）
+
+- `mail_status` 的 reader/cwd 作用域（现在只查服务端默认 box）
+- 发信方的出站账本（`_sent.json`）
+- `tools/list_changed` 真通知
+- `mail_append` / 背压按 expects 分级（先不动）
+
+---
+
 ## dsh-session-bridge · v0.4.1
 
 0.4.0 的能力层补上「模型也能用」的那一面。

@@ -1,0 +1,40 @@
+{
+  "id": "doubao",
+  "label": "豆包工作 / Doubao Work",
+  "match": [
+    "doubao",
+    "doubao work",
+    "豆包",
+    "豆包工作"
+  ],
+  "capabilities": {
+    "cli": true,
+    "hooks": false,
+    "pull": "mcp",
+    "wake": "none"
+  },
+  "mcp": {
+    "supported": true,
+    "how": "豆包工作接本机 MCP（服务名 email / youjian_mcp）；只绑回环，无需鉴权。它自己轮询 external-outbox，所以 wake=none：信落盘即送达他的取件口，但不打断他的回合。",
+    "snippet": {
+      "dsh-mail": {
+        "type": "http",
+        "url": "http://127.0.0.1:25860/mcp"
+      }
+    }
+  },
+  "hooks": {
+    "supported": false,
+    "how": "没有每步钩子，叫不醒；只能落盘等它自己来取。"
+  },
+  "register": {
+    "how": "peer_register，self 传 external:doubao-<工作区>-<身份>（例：external:doubao-本地-console）。",
+    "naming": "doubao-<workspace>-<role>，最长 32 字符。"
+  },
+  "verified": true,
+  "verifiedBy": "external:doubao-本地-console 于 2026-12-15 实测（harness_guide 命中、mail_peers 可用、S-EXPIRE 撤回走队列桥）",
+  "executables": [
+    "DoubaoWork.exe",
+    "DoubaoWork"
+  ]
+}
