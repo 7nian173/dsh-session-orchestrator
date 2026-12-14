@@ -158,7 +158,7 @@ configEditor.configuration()
 
 ---
 
-## 四、11 条 HTTP 路由各干什么
+## 四、15 条 HTTP 路由各干什么
 
 全部走同源访问检查，未通过返回 401/403 空 body。
 
@@ -166,8 +166,9 @@ configEditor.configuration()
 配置类
   /config              GET 读配置 / POST 写配置
 
-好友类
+好友与通讯录类
   /friends             GET 只读好友表（只给名字和 id，供 @ 菜单）
+  /peers               GET 渐进式通讯录（platform / workspace / name / kind）
 
 通知类
   /notify              POST 外部脚本按名字或 id 投一条通知（可带 token）
@@ -183,32 +184,51 @@ configEditor.configuration()
 
 诊断类
   /client-report       GET  浏览器回报（插槽挂载失败、渲染错误等）
+  /metrics             GET  按会话的信箱指标
+  /events              GET  信箱事件流
+  /mcp                 GET  对外 MCP 端点状态（listening / port / lastError / version）
 ```
 
 ---
 
-## 五、16 个模型工具
+## 五、25 个模型工具
 
 ```
 会话类
   session_init_workspace    建工作区 + 开会话（受授权表管）
   session_handoff           交给另一个预设的会话（受授权表管）
   session_jump              排队一次界面跳转
-  session_register_name     给自己登记名字
+  session_register_name     给自己登记名字（按 <平台>-<工作区>-<身份>）
   session_list_names        看这个工作区都有谁
   session_tell              发即时口信（无状态跟踪）
-  archive_session           归档已退役会话（标题 [旧] 或交接配对；拒绝自己/活会话；写留痕并立即释放名字）
+  archive_session           归档已退役会话（标题 [旧] 或交接配对；拒绝自己/活会话）
   auto_succession           自动交接：新会话接管身份、旧会话标 [旧]（需两开关齐开）
 
 信箱类
   mail_send                 寄信（可 urgent / 可 S-EXPIRE 撤销）
   mail_ack                  回执 / 结案
   mail_inbox                拉未读
+  mail_read                 读正文（唯一推进 opened/read 的动作）
   mail_status               查一封信走到哪
   mail_list                 按 owner 列信
-  mail_friends              查有哪些好友
+  mail_friends              扁平好友表（名字 + id）
   mail_pause                暂停 / 恢复投递
   mail_group                建群 / 列群
+  mail_metrics              按会话的信箱指标
+  mail_events               信箱事件流
+
+通讯录与接入
+  mail_peers                渐进式通讯录（平台 → 工作区 → 成员 → 单人），带能力
+  peer_register             登记/修改自己那一行（cwd、能力、地址）
+  harness_guide             某个 harness 怎么接（适配包 / 自测流程）
+
+外部取件（MCP 客户端用同一套动作）
+  mailbox_pick              取自己工作区 external-outbox 里的待收信件
+  mailbox_reply             把回执写回对方工作区队列
+
+其它
+  schedule_selfcheck        检查计划任务有没有指向已消失的会话
+
 ```
 
 **另有队列动作**（外部脚本可用，不是模型工具）：
