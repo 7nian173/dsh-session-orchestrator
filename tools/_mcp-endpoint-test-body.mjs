@@ -56,8 +56,8 @@ check('initialize 返回 serverInfo', init.status === 200 && init.json.result &&
 
 const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
 const names = (list.json.result.tools || []).map((t) => t.name)
-check('tools/list 有 8 个工具', names.length === 8, names.join(','))
-check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers'].every((n) => names.includes(n)), names.join(','))
+check('tools/list 有 9 个工具', names.length === 9, names.join(','))
+check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register'].every((n) => names.includes(n)), names.join(','))
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
@@ -84,6 +84,27 @@ check('mail_peers 按名字查（external: 可省）', oneValue.level === 'peer'
 
 const seeded = await readFile(join(root, 'connectors.json'), 'utf8').then((t) => JSON.parse(t)).catch(() => null)
 check('首次读取时种下 connectors.json 模板', seeded && seeded.connectors && seeded.connectors.dsh, JSON.stringify(seeded && Object.keys(seeded.connectors || {})))
+
+// 外部角色自报（豆包 d 项）：登记自己、按平台+工作区查得到、能改自己的 cwd、抢别人的名字被拒
+const claudeProj = join(root, 'claude-proj')
+await mkdir(claudeProj, { recursive: true })
+const reg = await rpc({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'peer_register', arguments: { platform: 'claude', workspace: 'proj', role: 'dev', cwd: claudeProj, capabilities: { cli: true, hooks: true, pull: 'mcp', wake: 'none' } } } })
+const regValue = JSON.parse(reg.json.result.content[0].text)
+check('peer_register 自报成功并按三段式拼名', regValue.ok === true && regValue.name === 'claude-proj-dev' && regValue.channel === 'file', JSON.stringify(regValue))
+
+const claudeWs = await rpc({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'mail_peers', arguments: { platform: 'claude' } } })
+const claudeWsValue = JSON.parse(claudeWs.json.result.content[0].text)
+check('自报后按平台查得到它的工作区', claudeWsValue.level === 'workspaces' && claudeWsValue.workspaces.some((w) => w.workspace === 'proj'), JSON.stringify(claudeWsValue))
+
+const moved = await rpc({ jsonrpc: '2.0', id: 43, method: 'tools/call', params: { name: 'peer_register', arguments: { self: 'external:claude-proj-dev', name: 'claude-proj-dev', cwd: ext, capabilities: { cli: true, hooks: true, pull: 'mcp', wake: 'none' } } } })
+check('peer_register 能改自己的 cwd', moved.json.result && !moved.json.result.isError, JSON.stringify(moved.json.result))
+const afterMove = await rpc({ jsonrpc: '2.0', id: 44, method: 'tools/call', params: { name: 'mail_peers', arguments: { name: 'claude-proj-dev' } } })
+const afterMoveValue = JSON.parse(afterMove.json.result.content[0].text)
+check('改完 cwd 立刻反映在通讯录里', afterMoveValue.peer && afterMoveValue.peer.cwd === ext, JSON.stringify(afterMoveValue.peer && afterMoveValue.peer.cwd))
+
+const stolen = await rpc({ jsonrpc: '2.0', id: 45, method: 'tools/call', params: { name: 'peer_register', arguments: { self: 'external:other-x-y', name: 'doubao-本地-test', cwd: ext } } })
+const stolenValue = JSON.parse(stolen.json.result.content[0].text)
+check('不能抢别人的名字', stolenValue.ok === false && stolenValue.error && stolenValue.error.code === 'E_NAME_TAKEN', JSON.stringify(stolenValue.error))
 
 const sent = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mail_send', arguments: { owner: 'dsh-本地-standard', peer: 'external:doubao-本地-test', type: 'S-PROGRESS', expects: 'none', body: '来自 MCP 端点的信' } } })
 const sentValue = JSON.parse(sent.json.result.content[0].text)
