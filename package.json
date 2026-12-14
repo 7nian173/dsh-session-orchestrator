@@ -86,7 +86,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/heartmove/dsh-session-orchestrator.git"
+    "url": "git+https://github.com/7nian173/dsh-session-orchestrator.git"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.19.0"
