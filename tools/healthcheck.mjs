@@ -68,6 +68,8 @@ run('断言 creation-ledger-test', [join(root, 'tools/creation-ledger-test.mjs')
 run('断言 peers-directory-test', [join(root, 'tools/peers-directory-test.mjs')])
 // 对外 MCP 端点：initialize / tools-list / 真发一封 / 外部取件（B 方案的单写者入口）。
 run('断言 mcp-endpoint-test', [join(root, 'tools/mcp-endpoint-test.mjs')])
+// 热重载：apply→dispose→apply，端口能重绑、工具不重复、账本不丢。
+run('断言 reload-safety-test', [join(root, 'tools/reload-safety-test.mjs')])
 // 中段通知：只在有新信时于消息末尾追加一条（不改前缀、不注入正文、不标记已读）。
 run('断言 mid-turn-notice-test', [join(root, 'tools/mid-turn-notice-test.mjs')])
 // 外部平台虚拟角色（无 sessionId）：投递走落盘通道，真会话仍走 prompt。
