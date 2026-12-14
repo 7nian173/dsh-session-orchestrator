@@ -1,0 +1,20 @@
+{
+  "id": "dsh",
+  "label": "DSH",
+  "match": ["dsh", "deepseek harness", "deepseek-harness"],
+  "capabilities": { "cli": true, "hooks": true, "pull": "prompt", "wake": "prompt" },
+  "mcp": {
+    "supported": true,
+    "how": "本插件自己就把信箱开在 http://127.0.0.1:25860/mcp（仅回环）。同机另一个 DSH 实例想走 MCP 时，把这条 URL 填进它的 MCP 客户端配置即可。",
+    "snippet": { "dsh-mail": { "type": "http", "url": "http://127.0.0.1:25860/mcp" } }
+  },
+  "hooks": {
+    "supported": true,
+    "event": "agent/pre-step",
+    "how": "插件内部已实现，不需要外部配置：每步检查未读，只在有新信时往消息末尾追加一行摘要（midTurnNotice）。"
+  },
+  "register": {
+    "how": "session_register_name（会话内）或 peer_register（外部角色）。",
+    "naming": "<platform>-<workspace>-<role>，例如 dsh-so-插件维护。"
+  }
+}

@@ -62,6 +62,16 @@ run('断言 mail-tier-test', [join(root, 'tools/mail-tier-test.mjs')])
 // archive_session：新工具的队列层集成测试（拒绝自己 / 缺理由 / 不存在 / 成功 + 审计 + 名字释放）。
 run('断言 archive-session-test', [join(root, 'tools/archive-session-test.mjs')])
 run('断言 auto-succession-test', [join(root, 'tools/auto-succession-test.mjs')])
+// 误建会话的兜底：空会话闲置 N 分钟后提醒创建者一次，且不重复打扰。
+run('断言 creation-ledger-test', [join(root, 'tools/creation-ledger-test.mjs')])
+// 通讯录：名字解析（平台-工作区-身份）、能力推导、渐进式目录三级。
+run('断言 peers-directory-test', [join(root, 'tools/peers-directory-test.mjs')])
+// 对外 MCP 端点：initialize / tools-list / 真发一封 / 外部取件（B 方案的单写者入口）。
+run('断言 mcp-endpoint-test', [join(root, 'tools/mcp-endpoint-test.mjs')])
+// 热重载：apply→dispose→apply，端口能重绑、工具不重复、账本不丢。
+run('断言 reload-safety-test', [join(root, 'tools/reload-safety-test.mjs')])
+// 中段通知：只在有新信时于消息末尾追加一条（不改前缀、不注入正文、不标记已读）。
+run('断言 mid-turn-notice-test', [join(root, 'tools/mid-turn-notice-test.mjs')])
 // 外部平台虚拟角色（无 sessionId）：投递走落盘通道，真会话仍走 prompt。
 run('断言 external-peer-test', [join(root, 'tools/external-peer-test.mjs')])
 // 自动注册名：<平台>-<项目>-<角色>，且三级容错。

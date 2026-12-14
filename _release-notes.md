@@ -1,3 +1,37 @@
+## dsh-session-bridge · v0.4.0
+
+把「怎么找到人、怎么把信送到、送不到时怎么说」从隐含假设变成了可查询的能力。
+
+### 适配基线
+
+| 项 | 版本 |
+|---|---|
+| DeepSeek Harness（官方桌面端） | `0.3.0-rc.1` |
+| 测试运行环境 | Node `26.13.1` |
+
+### 这一版改了什么
+
+- **能力分层**：好友表每条记录带 `cli / hooks / pull / wake` 四项能力；投递按能力选通道（能叫醒 → 推上下文，叫不醒但能自己拉 → 落盘），两条路都没有的 peer 直接返回 `E_NO_CHANNEL`，不再写一封永远没人取的信。
+- **通讯录 `mail_peers`**：渐进式披露——无参给平台，给平台给工作区，给平台+工作区给成员，给名字给单人。每行带能力、类型、cwd、在线状态。另开只读 HTTP `GET /session-bridge/peers` 给没有 MCP 的宿主。
+- **连接器分类 `connectors.json`**：平台标签、类型、排序、隐藏都由它决定，首次运行自动种一份模板。
+- **外部自报 `peer_register` / `peer_update`**：外部角色自己报地址、cwd、能力；工作区一挪不用等人手改；只能改自己那一行，抢别人的名字返回 `E_NAME_TAKEN`。
+- **命名规则 `平台-工作区-身份`**（如 `dsh-so-插件维护`）：解析、拼装、注册建议都按它来；旧的两段式名字照旧能用。
+- **适配包 + 自测工作流**：`adapters/{dsh,claude-code,chatgpt,antigravity}.json` + MCP 工具 `harness_guide`；未知平台返回可粘贴的自测四问与能力卡，测完用 `peer_register` 落库。文档见 `docs/自测-通用.md`。
+- **热重载安全**：`dispose` 里断开 MCP 活动连接再释放端口（原来只 `close()`，keep-alive 会把端口拖住，新实例 bind 失败后静默不服务）；新增 `GET /session-bridge/mcp` 报 `listening / port / lastError`；`serverInfo.version` 改读 `package.json`。
+- **测试**：新增 `peers-directory-test`（59 断言）与 `reload-safety-test`（7 断言）；MCP 端点测试扩到 28 断言。
+
+### 安装
+
+桌面版用插件管理器：
+
+```
+plugin_manager action=install_bundle target=<插件目录绝对路径>
+```
+
+已装过的，按下右上角刷新按钮即可热换代码（不需要重启 DSH）。
+
+---
+
 ## dsh-session-bridge · v0.1.1
 
 让 DeepSeek Harness 里的多个会话可以互相创建、互相跳转、互相写信。

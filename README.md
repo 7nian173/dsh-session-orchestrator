@@ -75,6 +75,10 @@
 - **可以撤销**。发出去的信如果过时了，可以撤掉，对方那边会显示「已过期」。
 - **可以加急**。急件插到最前面，不管对方忙不忙。
 - **会自动成组**。同一对人来回几封之后自动结成一个群，之后按群路由。
+- **先知道找谁**。通讯录按「平台 → 工作区 → 成员」逐层问，每行带能力（能不能被叫醒、能不能自己来拉）；
+  投递按能力选通道，对端两条路都没有会直接拒收，而不是写一封永远没人看的信。
+- **对方自己登记**。外部 harness 用 `peer_register` 自报地址、cwd 和能力；接一个新平台先问 `harness_guide`，
+  有适配包给配置片段，没有就给一段自测流程（详见 [docs/自测-通用.md](./docs/自测-通用.md)）。
 
 想知道有没有来信、之前有没有没处理的，问助手一句就行：
 
@@ -535,6 +539,10 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 | 版本 | 日期 | 主题 |
 |---|---|---|
+| `0.3.13` | 2026-12-14 | **中段来信通知**：回合内每一轮思考前检查是否有新信，只有「水位变了」才在**消息末尾**追加一条短通知（约 40 字：新到几封、加急几封、最新发信方/类型/时间），并 45 秒冷却。只追加不改前缀（不动 KV 前缀缓存）、不注入正文、不写 openedAt/readAt。开关 `midTurnNotice` + `midTurnNoticeMinGapMs`。 |
+| `0.3.12` | 2026-12-14 | **MCP 端点修正（豆包实测反馈）**：`mail_read` 带 `reader`（自己的地址）才记 openedAt——之前 MCP 调用没带身份，读了永远 `opened:false`/`readState:sent`；`mailbox_reply` 补 `client`；新增第 7 个工具 `mail_status`（按 mailId 查单封）。 |
+| `0.3.11` | 2026-12-14 | **对外 MCP 端点**：插件进程直接在 `127.0.0.1:25860/mcp` 暴露 6 个信箱工具（mail_send / mailbox_pick / mailbox_reply / mail_read / mail_ack / mail_friends），streamable-http，只用一份 `mail.js`、同一本账。**端口独占即单写者**：绑不上就明确报错并退出，绝不在本地再写一份账本；不用 stdio（否则每个客户端拉一份、状态分裂）。其他 harness（豆包、Claude Code 等）只要能加自定义 MCP 就能收发信。 |
+| `0.3.10` | 2026-12-13 | **建会话与子代理的分界**：`session_init_workspace` / `session_handoff` / `auto_succession` 的工具描述里写明判据——只有需要独立身份（可被寻址、能收信、跨回合存活）才建会话，一次性任务用 `subagent`；pre-step 对「开个助手/新会话」注入同一条判据。新增**闲置创建提醒**：agent 建的会话 `creationIdleMinutes`（默认 30）内一条消息都没有、也没被归档，就给创建者发一次提醒（每会话一次），把误建的空会话变成可见、可清理的东西。 |
 | `0.3.9` | 2026-12-13 | **适配 DSH `0.3.0-rc.1`**（桌面端实测：标题读取、改名、归档名回收、信箱全链路）。**修会话标题改名失败**：`sessionTitle.rename` 要的是活着的 Session 而不是 Agent，原来传 Agent 必抛错并被吞成 `false`，自动交接的 `oldTitleMarked`/`newTitleRenamed` 全是假成功；改走 `sessionController.rename({sessionId,title})`，精简宿主退回 `agent.session`。**修数据根解析**：`DSH_HOME` 指向 profile 目录时 `storages/` 其实在 `~/.dsh`，导致会话标题全读空、已归档会话的名字永远清不掉；新增 `dataHome()` 按「谁真有 `storages/`」判定。`healthcheck` 子进程起不来时记 SKIP（exit 2）而不再冒充断言失败 |
 | `0.3.7` | 2026-12-03 | **自动注册名改为 `<平台>-<项目>-<角色>`**：如 `dsh-Super-agent-leader`，角色段取预设名（`sa-` 前缀去掉）；拿不到预设退回会话尾号，超长截断时保住角色段；`childNamePrefix` 默认 `agent-` → `dsh-`，新增 `platformName`。同时支持外部平台虚拟角色：`external:` 前缀可寻址，投递落盘到 `<对方工作区>/.dsh-mail/external-outbox/`，真会话仍走 prompt | **支持外部平台虚拟角色**：没有 DSH 会话的外部 agent（如豆包工作）以 `external:` 前缀注册进好友表，可被寻址；发给它的信与口信落盘到 `<对方工作区>/.dsh-mail/external-outbox/` 由外部桥接轮询取走，真会话仍走正常 prompt。外部角色不参与好友清扫，`mail_friends` 标 `external:true` |
 | `0.3.6` | 2026-12-01 | **新增会话交接能力**：`archive_session`（归档已退役的旧会话，只许 `[旧]` 或交接配对、拒绝归档自己、同区限制、写留痕并立即释放名字）+ `auto_succession` 工具与 `autoSuccession` 设置（新会话接管身份、旧会话标 `[旧]`，需同时开启 `allowAgentCreateSession`）。同时修复：索引并发丢更新、Windows 状态文件瞬时锁、文案统一为「交接」。 |
