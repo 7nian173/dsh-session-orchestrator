@@ -9,6 +9,7 @@
  * 用法：node tools/_peers-directory-test-body.mjs
  */
 import {
+  chooseChannel,
   splitAddress,
   buildName,
   capabilitiesOf,
@@ -98,6 +99,24 @@ console.log('\n== 4. 类型推导 ==')
   eq(kindOf({ sessionId: 'external:a-b-c' }, {}, { cli: true, hooks: false, pull: 'file', wake: 'none' }), 'cli', '有 CLI → cli')
   eq(kindOf({ sessionId: 'external:a-b-c' }, {}, { cli: false, hooks: false, pull: 'file', wake: 'none' }), 'file', '只能落文件 → file')
   eq(kindOf({ sessionId: 'external:a-b-c' }, { kind: 'gui-mcp' }, null), 'gui-mcp', '连接器指定类型优先')
+}
+
+console.log('\n== 4b. 通道选择 ==')
+{
+  const dsh = chooseChannel({ sessionId: 'session-abc' }, {})
+  eq(dsh.channel, 'prompt', '能叫醒 → prompt')
+
+  const mcpPeer = chooseChannel({ sessionId: 'external:a-b-c' }, { capabilities: { cli: false, hooks: false, pull: 'mcp', wake: 'none' } })
+  eq(mcpPeer.channel, 'file', '能拉不能醒 → file（落盘等它来取）')
+
+  const filePeer = chooseChannel({ sessionId: 'external:a-b-c' }, {})
+  eq(filePeer.channel, 'file', '旧外部角色（未声明能力）→ file')
+
+  const dead = chooseChannel({ sessionId: 'external:a-b-c' }, { capabilities: { cli: false, hooks: false, pull: 'none', wake: 'none' } })
+  eq(dead.channel, 'none', '拉不了也叫不醒 → none（应早失败）')
+
+  const declaredPrompt = chooseChannel({ sessionId: 'external:a-b-c', capabilities: { cli: true, hooks: true, pull: 'mcp', wake: 'prompt' } }, {})
+  eq(declaredPrompt.channel, 'prompt', '外部角色自报能醒 → prompt')
 }
 
 console.log('\n== 5. 连接器表 ==')
