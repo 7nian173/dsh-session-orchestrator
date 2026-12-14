@@ -535,6 +535,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 
 | 版本 | 日期 | 主题 |
 |---|---|---|
+| `0.3.13` | 2026-12-14 | **中段来信通知**：回合内每一轮思考前检查是否有新信，只有「水位变了」才在**消息末尾**追加一条短通知（约 40 字：新到几封、加急几封、最新发信方/类型/时间），并 45 秒冷却。只追加不改前缀（不动 KV 前缀缓存）、不注入正文、不写 openedAt/readAt。开关 `midTurnNotice` + `midTurnNoticeMinGapMs`。 |
 | `0.3.12` | 2026-12-14 | **MCP 端点修正（豆包实测反馈）**：`mail_read` 带 `reader`（自己的地址）才记 openedAt——之前 MCP 调用没带身份，读了永远 `opened:false`/`readState:sent`；`mailbox_reply` 补 `client`；新增第 7 个工具 `mail_status`（按 mailId 查单封）。 |
 | `0.3.11` | 2026-12-14 | **对外 MCP 端点**：插件进程直接在 `127.0.0.1:25860/mcp` 暴露 6 个信箱工具（mail_send / mailbox_pick / mailbox_reply / mail_read / mail_ack / mail_friends），streamable-http，只用一份 `mail.js`、同一本账。**端口独占即单写者**：绑不上就明确报错并退出，绝不在本地再写一份账本；不用 stdio（否则每个客户端拉一份、状态分裂）。其他 harness（豆包、Claude Code 等）只要能加自定义 MCP 就能收发信。 |
 | `0.3.10` | 2026-12-13 | **建会话与子代理的分界**：`session_init_workspace` / `session_handoff` / `auto_succession` 的工具描述里写明判据——只有需要独立身份（可被寻址、能收信、跨回合存活）才建会话，一次性任务用 `subagent`；pre-step 对「开个助手/新会话」注入同一条判据。新增**闲置创建提醒**：agent 建的会话 `creationIdleMinutes`（默认 30）内一条消息都没有、也没被归档，就给创建者发一次提醒（每会话一次），把误建的空会话变成可见、可清理的东西。 |
