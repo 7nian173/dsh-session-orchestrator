@@ -305,6 +305,15 @@ R-PLAN-PROPOSAL  R-HUMAN-DECISION  R-REJECT  R-CLOSEOUT  R-ALERT
 | `S-TODO-NOTICE` | `todoOf` + `stuckSince` + `elapsedMinutes` + **`reason`（不能是「卡住了/没进展/有问题」这类空话）** |
 | `S-EXPIRE` | `expireOf` + **`reason`** |
 
+### 投递按能力选通道（0.4.0）
+
+发信前如果拿不准对方收不收得到，先 `mail_peers` 看它的 `capabilities`：
+
+- `wake: prompt` → 信会推进它的上下文（DSH 会话默认）；
+- `pull: mcp` / `pull: file` → 落盘到它的 `.dsh-mail/external-outbox/`，等它自己来取；
+- 两者都没有 → `E_NO_CHANNEL`：**信不会写进账本**，因为写了也没人看。这时要么让对方
+  `peer_register` 声明能力，要么换一个目标。
+
 ---
 
 ## 8. 状态流转
@@ -480,10 +489,10 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 投递只看两条：`wake=prompt` → 推进上下文；否则 `pull` 有值 → 落盘等它来取；
 **两条都没有 → 直接拒收 `E_NO_CHANNEL`**，不写一封没人会看的信。
 
-**对方自报：`peer_register`**（MCP 工具）。工作区一挪，它自己改 cwd 就行，不用人类手改 `friends.json`；
+**对方自报：`peer_register`**（模型工具，与 MCP 工具同源）。工作区一挪，它自己改 cwd 就行，不用人类手改 `friends.json`；
 **只能改自己那一行**，抢别人的名字返回 `E_NAME_TAKEN`。
 
-**接新 harness：`harness_guide {platform}`**。命中适配包（`adapters/*.json`）返回能力、MCP 配置片段、钩子事件；
+**接新 harness：`harness_guide {platform}`**（模型工具，与 MCP 同源）。命中适配包（`adapters/*.json`）返回能力、MCP 配置片段、钩子事件；
 没命中就返回可粘贴的自测流程（四问 → 能力卡 → `peer_register`），全套见 `docs/自测-通用.md`。
 
 ---
@@ -537,6 +546,10 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 | `SENDER_NOT_REGISTERED` | 你自己没登记 | `session_register_name` |
 | `CROSS_WORKSPACE_DISABLED` | 跨工作区被拒 | 需要人类在设置里开「跨工作区放行」 |
 | `TARGET_ARCHIVED` | 目标会话已归档 | 换一个目标 |
+| `E_NO_CHANNEL` | 对端自报：叫不醒、也拉不了（`wake:none` + `pull:none`） | 别重试。让对方 `peer_register` 声明能力，或换目标/换通道 |
+| `E_NAME_TAKEN` | 这个名字被另一个地址占着 | 换一个名字；不要抢，抢也抢不到 |
+| `BAD_CWD` | 外部自报缺 `cwd`，或不是绝对路径 | 传工作区的绝对路径（收信箱建在那里） |
+| `BAD_NAME` | 名字不是 1–32 字符的字母/数字/下划线/连字符/汉字 | 改一个合法名字即可 |
 | `NO_MAILBOX` | 目标工作区没人注册过 | 让对方先 `session_register_name` |
 | `PRESET_NOT_FOUND` | 预设 id 不存在 | 用真实存在的预设 id |
 | `CONFIRM_REQUIRED` | 确认令牌无效/过期 | 重新发第一次请求拿新令牌 |
@@ -636,6 +649,19 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 | `platformName` | `'dsh'` | 自动名里的平台段；外部平台安装可改成自己的 |
 | `backTtlMs` | `1800000` | 一次跳转后，返回按钮保留多久 |
 | `autoJump` | `true` | 允许排队的界面跳转 |
+
+### 通知与对外端点
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `midTurnNotice` | `true` | 回合中每步检查未读；只在有新信时往消息末尾追加一行摘要（不改前缀、不注入正文、不标记已读） |
+| `midTurnNoticeMinGapMs` | `45000` | 同一会话两条中段通知的最小间隔（下限 5000） |
+| `reminderIntervalMs` | `120000` | 已送达未读的信，多久后给一次提醒（最多两次） |
+| `escalateAfterMs` | `240000` | 更强的一次升级提醒；读到正文或回执后停止 |
+| `creationIdleMinutes` | `30` | 经插件新建但一直没说话的会话，这么久后提醒创建者一次；`0` 关闭 |
+| `mcpEnabled` | `true` | 是否开对外 MCP 端点（只绑 127.0.0.1） |
+| `mcpPort` | `25860` | MCP 端口；端口独占即单写者 |
+| `doubaoStatusPath` | `''` | 可选：豆包桥接状态镜像 JSON 的绝对路径，`mail_metrics` 会带上其中的解析结果 |
 
 ---
 

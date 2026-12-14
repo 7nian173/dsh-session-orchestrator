@@ -1,3 +1,17 @@
+## dsh-session-bridge · v0.4.1
+
+0.4.0 的能力层补上「模型也能用」的那一面。
+
+### 这一版改了什么
+
+- **三个新模型工具**（与对外 MCP 工具同源、同一条队列）：`mail_peers`（渐进式通讯录）、`peer_register`（改自己那一行）、`harness_guide`（适配包/自测流程）。
+- **修 `peer_register` 解析**：DSH 会话 id（`session-…`）不再被当成名字解析成 platform=session。
+- **文档**：AGENT-GUIDE 补 8 个配置项（通知/中段提醒/闲置会话/MCP 端点）与 4 个拒绝码（`E_NO_CHANNEL` / `E_NAME_TAKEN` / `BAD_CWD` / `BAD_NAME`），并写明「投递按能力选通道」。
+- **config-chains**：路由 11→15、模型工具 16→25；**SKILL** 升 0.4.0，补通讯录查询与外部 harness 接入步骤。
+- 测试：MCP 端点 31 断言（含插件侧工具真执行）、工具 schema 18、通讯录 59、冷加载通过。
+
+---
+
 ## dsh-session-bridge · v0.4.0
 
 把「怎么找到人、怎么把信送到、送不到时怎么说」从隐含假设变成了可查询的能力。

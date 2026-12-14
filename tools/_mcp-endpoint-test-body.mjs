@@ -33,11 +33,13 @@ await writeFile(join(root, 'friends.json'), JSON.stringify({
 }), 'utf8')
 
 const port = await freePort()
+// 插件侧工具（给 DSH 会话用，与 MCP 工具同源）：捕获注册，稍后真执行一次。
+const pluginTools = []
 const ctx = {
   get: (k) => k === 'sessionPersistence' ? { async stat() { return undefined }, async list() { return [] } }
     : k === 'sessionController' ? { async prompt() { return { ok: true } }, async state() { return { running: false } } }
     : k === 'workspaceRegistry' ? { list() { return [] }, async resolveByPath(p) { return { id: 'w', path: p } } }
-    : k === 'tools' ? { register: () => () => {} } : k === 'commands' ? { register: () => () => {} }
+    : k === 'tools' ? { register: (definition) => { pluginTools.push(definition); return () => {} } } : k === 'commands' ? { register: () => () => {} }
     : undefined,
   on: () => () => {}, effect: (fn) => { const d = fn(); return typeof d === 'function' ? d : () => {} },
 }
@@ -61,6 +63,15 @@ check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_re
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
+
+// 插件侧工具（DSH 会话用）：同一批 action，另一套注册面
+const pluginTool = (n) => pluginTools.find((t) => t && t.name === n)
+check('插件侧注册了 mail_peers / peer_register', Boolean(pluginTool('mail_peers') && pluginTool('peer_register')), pluginTools.map((t) => t && t.name).join(','))
+const execCtx = { agent: { id: 'session-abc' } }
+const pluginDir = await pluginTool('mail_peers').execute({}, execCtx)
+check('插件 mail_peers 三级走通', pluginDir && pluginDir.level === 'platforms' && (pluginDir.platforms || []).some((p) => p.platform === 'dsh'), JSON.stringify(pluginDir).slice(0, 160))
+const pluginReg = await pluginTool('peer_register').execute({ workspace: 'x', role: 'y', cwd: ext }, execCtx)
+check('插件 peer_register 按三段拼名', pluginReg && pluginReg.ok === true && pluginReg.name === 'dsh-x-y', JSON.stringify(pluginReg).slice(0, 200))
 
 // 通讯录：渐进式披露三级 + 分类 + 连接器模板落盘
 const peersTop = await rpc({ jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'mail_peers', arguments: {} } })
