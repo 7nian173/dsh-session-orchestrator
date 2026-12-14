@@ -1,5 +1,5 @@
 /** 对外 MCP 端点（B 方案）烟雾测试：initialize / tools/list / 真发一封信 / 外部取件。 */
-import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
@@ -28,7 +28,8 @@ const ext = join(root, 'ext')
 for (const d of [ws, ext, join(root, 'inbox'), join(ext, '.dsh-mail')]) await mkdir(d, { recursive: true })
 await writeFile(join(root, 'friends.json'), JSON.stringify({
   'dsh-本地-standard': { sessionId: 'session-abc', cwd: ws, workspace: ws, updatedAt: new Date().toISOString() },
-  'external:test-peer': { sessionId: 'external:test-peer', cwd: ext, workspace: ext, updatedAt: new Date().toISOString() },
+  'external:doubao-本地-test': { sessionId: 'external:doubao-本地-test', cwd: ext, workspace: ext, updatedAt: new Date().toISOString() },
+  'dsh-so-插件维护': { sessionId: 'session-def', cwd: join(root, 'so'), workspace: join(root, 'so'), updatedAt: new Date().toISOString() },
 }), 'utf8')
 
 const port = await freePort()
@@ -55,13 +56,36 @@ check('initialize 返回 serverInfo', init.status === 200 && init.json.result &&
 
 const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
 const names = (list.json.result.tools || []).map((t) => t.name)
-check('tools/list 有 7 个工具', names.length === 7, names.join(','))
-check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status'].every((n) => names.includes(n)), names.join(','))
+check('tools/list 有 8 个工具', names.length === 8, names.join(','))
+check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers'].every((n) => names.includes(n)), names.join(','))
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
 
-const sent = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mail_send', arguments: { owner: 'dsh-本地-standard', peer: 'external:test-peer', type: 'S-PROGRESS', expects: 'none', body: '来自 MCP 端点的信' } } })
+// 通讯录：渐进式披露三级 + 分类 + 连接器模板落盘
+const peersTop = await rpc({ jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'mail_peers', arguments: {} } })
+const topValue = JSON.parse(peersTop.json.result.content[0].text)
+check('mail_peers 无参返回平台级', topValue.level === 'platforms' && Array.isArray(topValue.platforms), JSON.stringify(topValue).slice(0, 200))
+check('平台按名字解析出来（dsh / doubao）', topValue.platforms.map((p) => p.platform).includes('dsh') && topValue.platforms.map((p) => p.platform).includes('doubao'), JSON.stringify(topValue.platforms.map((p) => p.platform)))
+check('一级不泄露成员名', JSON.stringify(topValue.platforms).includes('dsh-so-插件维护') === false, '一级只有计数')
+
+const peersWs = await rpc({ jsonrpc: '2.0', id: 32, method: 'tools/call', params: { name: 'mail_peers', arguments: { platform: 'dsh' } } })
+const wsValue = JSON.parse(peersWs.json.result.content[0].text)
+check('mail_peers 按平台返回工作区', wsValue.level === 'workspaces' && wsValue.workspaces.some((w) => w.workspace === 'so'), JSON.stringify(wsValue.workspaces))
+
+const peersMembers = await rpc({ jsonrpc: '2.0', id: 33, method: 'tools/call', params: { name: 'mail_peers', arguments: { platform: 'dsh', workspace: 'so' } } })
+const memberValue = JSON.parse(peersMembers.json.result.content[0].text)
+check('mail_peers 按平台+工作区返回成员', memberValue.level === 'members' && memberValue.members.length === 1 && memberValue.members[0].name === 'dsh-so-插件维护', JSON.stringify(memberValue.members))
+check('成员带能力（DSH 可被叫醒）', memberValue.members[0].capabilities.wake === 'prompt', JSON.stringify(memberValue.members[0].capabilities))
+
+const peersOne = await rpc({ jsonrpc: '2.0', id: 34, method: 'tools/call', params: { name: 'mail_peers', arguments: { name: 'doubao-本地-test' } } })
+const oneValue = JSON.parse(peersOne.json.result.content[0].text)
+check('mail_peers 按名字查（external: 可省）', oneValue.level === 'peer' && oneValue.peer.kind === 'gui-mcp', JSON.stringify(oneValue.peer || oneValue.error))
+
+const seeded = await readFile(join(root, 'connectors.json'), 'utf8').then((t) => JSON.parse(t)).catch(() => null)
+check('首次读取时种下 connectors.json 模板', seeded && seeded.connectors && seeded.connectors.dsh, JSON.stringify(seeded && Object.keys(seeded.connectors || {})))
+
+const sent = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mail_send', arguments: { owner: 'dsh-本地-standard', peer: 'external:doubao-本地-test', type: 'S-PROGRESS', expects: 'none', body: '来自 MCP 端点的信' } } })
 const sentValue = JSON.parse(sent.json.result.content[0].text)
 check('mail_send 成功并给出 mailId', sentValue.ok === true && /^M-/.test(sentValue.mailId || ''), JSON.stringify(sentValue.error || sentValue.mailId))
 check('外部投递落盘', sentValue.push && sentValue.push.queued === true, JSON.stringify(sentValue.push))
@@ -73,7 +97,7 @@ const picked = await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: 
 const pickValue = JSON.parse(picked.json.result.content[0].text)
 check('mailbox_pick 取到 1 封', pickValue.ok === true && (pickValue.picked || []).length === 1, JSON.stringify({ n: (pickValue.picked || []).length, skipped: pickValue.skipped }))
 
-const readOne = await rpc({ jsonrpc: '2.0', id: 55, method: 'tools/call', params: { name: 'mail_read', arguments: { mailId: pickValue.picked[0].mailId, reader: 'external:test-peer' } } })
+const readOne = await rpc({ jsonrpc: '2.0', id: 55, method: 'tools/call', params: { name: 'mail_read', arguments: { mailId: pickValue.picked[0].mailId, reader: 'external:doubao-本地-test' } } })
 const readValue = JSON.parse(readOne.json.result.content[0].text)
 check('MCP mail_read 带 reader 能记账（opened=true）', readValue.opened === true, JSON.stringify({ opened: readValue.opened, readState: readValue.readState }))
 

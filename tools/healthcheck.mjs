@@ -64,6 +64,8 @@ run('断言 archive-session-test', [join(root, 'tools/archive-session-test.mjs')
 run('断言 auto-succession-test', [join(root, 'tools/auto-succession-test.mjs')])
 // 误建会话的兜底：空会话闲置 N 分钟后提醒创建者一次，且不重复打扰。
 run('断言 creation-ledger-test', [join(root, 'tools/creation-ledger-test.mjs')])
+// 通讯录：名字解析（平台-工作区-身份）、能力推导、渐进式目录三级。
+run('断言 peers-directory-test', [join(root, 'tools/peers-directory-test.mjs')])
 // 对外 MCP 端点：initialize / tools-list / 真发一封 / 外部取件（B 方案的单写者入口）。
 run('断言 mcp-endpoint-test', [join(root, 'tools/mcp-endpoint-test.mjs')])
 // 中段通知：只在有新信时于消息末尾追加一条（不改前缀、不注入正文、不标记已读）。
