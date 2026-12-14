@@ -56,8 +56,8 @@ check('initialize 返回 serverInfo', init.status === 200 && init.json.result &&
 
 const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
 const names = (list.json.result.tools || []).map((t) => t.name)
-check('tools/list 有 9 个工具', names.length === 9, names.join(','))
-check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register'].every((n) => names.includes(n)), names.join(','))
+check('tools/list 有 10 个工具', names.length === 10, names.join(','))
+check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register', 'harness_guide'].every((n) => names.includes(n)), names.join(','))
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
@@ -105,6 +105,16 @@ check('改完 cwd 立刻反映在通讯录里', afterMoveValue.peer && afterMove
 const stolen = await rpc({ jsonrpc: '2.0', id: 45, method: 'tools/call', params: { name: 'peer_register', arguments: { self: 'external:other-x-y', name: 'doubao-本地-test', cwd: ext } } })
 const stolenValue = JSON.parse(stolen.json.result.content[0].text)
 check('不能抢别人的名字', stolenValue.ok === false && stolenValue.error && stolenValue.error.code === 'E_NAME_TAKEN', JSON.stringify(stolenValue.error))
+
+// 适配包：已知平台给模板，未知平台给自测流程
+const known = await rpc({ jsonrpc: '2.0', id: 46, method: 'tools/call', params: { name: 'harness_guide', arguments: { platform: 'claude-code' } } })
+const knownValue = JSON.parse(known.json.result.content[0].text)
+check('harness_guide 命中 Claude Code 适配包', knownValue.matched === true && knownValue.adapter && knownValue.adapter.capabilities.wake === 'none', JSON.stringify(knownValue.adapter && knownValue.adapter.id))
+
+const unknownHarness = await rpc({ jsonrpc: '2.0', id: 47, method: 'tools/call', params: { name: 'harness_guide', arguments: { platform: 'windsurf' } } })
+const unknownValue = JSON.parse(unknownHarness.json.result.content[0].text)
+check('未命中时给自测流程', unknownValue.matched === false && typeof unknownValue.prompt === 'string' && unknownValue.prompt.includes('peer_register'), String(unknownValue.matched))
+check('自测流程带四个问题', Array.isArray(unknownValue.selfTest && unknownValue.selfTest.steps) && unknownValue.selfTest.steps.length === 4, String(unknownValue.selfTest && unknownValue.selfTest.steps.length))
 
 const sent = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mail_send', arguments: { owner: 'dsh-本地-standard', peer: 'external:doubao-本地-test', type: 'S-PROGRESS', expects: 'none', body: '来自 MCP 端点的信' } } })
 const sentValue = JSON.parse(sent.json.result.content[0].text)

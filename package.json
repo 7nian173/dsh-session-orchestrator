@@ -46,7 +46,20 @@
     "tools/schedule-migrate-test.mjs",
     "tools/mail-index-repair.mjs",
     "tools/mailbox-mcp-test.mjs",
-    "tools/_mailbox-mcp-test-body.mjs"
+    "tools/_mailbox-mcp-test-body.mjs",
+    "lib/peers.js",
+    "lib/adapters.js",
+    "adapters/",
+    "docs/自测-通用.md",
+    "docs/MCP-接入.md",
+    "tools/_peers-directory-test-body.mjs",
+    "tools/peers-directory-test.mjs",
+    "tools/_reload-safety-test-body.mjs",
+    "tools/reload-safety-test.mjs",
+    "tools/_mcp-endpoint-test-body.mjs",
+    "tools/mcp-endpoint-test.mjs",
+    "tools/_mid-turn-notice-test-body.mjs",
+    "tools/mid-turn-notice-test.mjs"
   ],
   "keywords": [
     "deepseek-harness",

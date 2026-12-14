@@ -1,0 +1,23 @@
+{
+  "id": "claude-code",
+  "label": "Claude Code",
+  "match": ["claude code", "claude-code", "claude"],
+  "capabilities": { "cli": true, "hooks": true, "pull": "mcp", "wake": "none" },
+  "mcp": {
+    "supported": true,
+    "how": "命令行加一条 HTTP transport 即可（配置写进 ~/.claude.json 的 mcpServers）：",
+    "command": "claude mcp add --transport http dsh-mail http://127.0.0.1:25860/mcp",
+    "snippet": { "mcpServers": { "dsh-mail": { "type": "http", "url": "http://127.0.0.1:25860/mcp" } } }
+  },
+  "hooks": {
+    "supported": true,
+    "event": "PostToolUse",
+    "how": "settings.json → hooks.PostToolUse 里跑一次 mailbox_pick，把取到的信打成一段文本返回；真正打断上下文做不到，所以 wake 仍记 none，靠它自己每轮来拉。",
+    "example": "curl -s http://127.0.0.1:25860/mcp -H 'content-type: application/json' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"mailbox_pick\",\"arguments\":{\"cwd\":\"<你的工作区绝对路径>\",\"client\":\"claude-code-hook\"}}}'",
+    "note": "上面的命令是形状示例，未在本机验证；按 docs/自测-通用.md 跑一遍确认后再写进 settings。"
+  },
+  "register": {
+    "how": "在 Claude Code 里调 MCP 工具 peer_register，self 传 external:claude-<工作区>-<身份>。",
+    "naming": "claude-<workspace>-<role>，例如 claude-dsh-so-dev。"
+  }
+}
