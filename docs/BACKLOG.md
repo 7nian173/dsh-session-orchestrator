@@ -167,3 +167,12 @@ sessionTitle.refresh(session, signal) // 重试 provider，无 provider 时生�
 
 - `delete` 是登记层删除，界面上的会话会失联；如果人类误同意，恢复靠 `create(path)` 重新登记，但**会话与工作区的归属关系会丢**（`sessionIds` 由 cwd 索引重算，重算结果取决于会话日志仍在不在）。
 - `archiveSession` 带 `stopActivity` 会真的中断正在跑的任务，必须单独再确认一次，不能与普通归档混在同一步。
+
+## 撤销后仍在排队的通知（2026-12-15 实测）
+
+豆包撤回 M-20261215-0002（S-EXPIRE，M-20261215-0004）之后，收件方仍收到一条该信的「待读」通知。
+mail_ack 正确返回 MAIL_EXPIRED，说明状态机没问题；问题在通知通道：撤销后没有把已经排进通道的索引卡收回。
+
+建议：S-EXPIRE 落定时，扫一遍 courier 队列里同 mailId 的待投通知并丢弃；投递时再兜一次「信已 expired 或已 acked/done 就不投」。
+同源现象：M-20261215-0005 已读、已裁决、已 close 之后，仍收到它的首张「待读」卡（会话忙时被 hold，闲下来才投）。
+成本低，避免收件方点开一封已经不存在的信。

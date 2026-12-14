@@ -111,7 +111,7 @@ await sleep(400)
 const firstInit = await init()
 check('第一轮 MCP 能起来', firstInit.status === 200 && firstInit.json.result && firstInit.json.result.serverInfo.name === 'dsh-mail-mcp', String(firstInit.status))
 const firstTools = (await listTools()).json.result.tools.map((tool) => tool.name)
-check('第一轮工具清单 10 个', firstTools.length === 10, firstTools.join(','))
+check('第一轮工具清单 17 个', firstTools.length === 17, firstTools.join(','))
 
 // ── 卸载（模拟按下刷新按钮）──
 await disposeAll(first.disposers)
@@ -124,7 +124,7 @@ await sleep(400)
 const secondInit = await init()
 check('卸载后能重新绑同一端口（没有 EADDRINUSE）', secondInit.status === 200 && secondInit.json.result && secondInit.json.result.serverInfo.name === 'dsh-mail-mcp', JSON.stringify(secondInit.json && secondInit.json.error))
 const secondTools = (await listTools()).json.result.tools.map((tool) => tool.name)
-check('第二轮工具清单仍 10 个（没有重复注册）', secondTools.length === 10 && secondTools.every((name) => firstTools.includes(name)), secondTools.join(','))
+check('第二轮工具清单仍 17 个（没有重复注册）', secondTools.length === 17 && secondTools.every((name) => firstTools.includes(name)), secondTools.join(','))
 
 // ── 账本连续：重载前后发信都能成功 ──
 const sent = await rpc({

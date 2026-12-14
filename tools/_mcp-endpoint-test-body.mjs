@@ -58,8 +58,8 @@ check('initialize 返回 serverInfo', init.status === 200 && init.json.result &&
 
 const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
 const names = (list.json.result.tools || []).map((t) => t.name)
-check('tools/list 有 10 个工具', names.length === 10, names.join(','))
-check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register', 'harness_guide'].every((n) => names.includes(n)), names.join(','))
+check('tools/list 有 17 个工具', names.length === 17, names.join(','))
+check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register', 'harness_guide', 'mail_ping', 'mail_list', 'mail_inbox', 'mail_events', 'mail_metrics', 'peer_state', 'sweep_friends'].every((n) => names.includes(n)), names.join(','))
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
@@ -99,9 +99,9 @@ check('首次读取时种下 connectors.json 模板', seeded && seeded.connector
 // 外部角色自报（豆包 d 项）：登记自己、按平台+工作区查得到、能改自己的 cwd、抢别人的名字被拒
 const claudeProj = join(root, 'claude-proj')
 await mkdir(claudeProj, { recursive: true })
-const reg = await rpc({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'peer_register', arguments: { platform: 'claude', workspace: 'proj', role: 'dev', cwd: claudeProj, capabilities: { cli: true, hooks: true, pull: 'mcp', wake: 'none' } } } })
+const reg = await rpc({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'peer_register', arguments: { name: 'claude-proj-dev', exe: 'claude.exe', workspace: 'proj', role: 'dev', cwd: claudeProj, capabilities: { cli: true, hooks: true, pull: 'mcp', wake: 'none' } } } })
 const regValue = JSON.parse(reg.json.result.content[0].text)
-check('peer_register 自报成功并按三段式拼名', regValue.ok === true && regValue.name === 'claude-proj-dev' && regValue.channel === 'file', JSON.stringify(regValue))
+check('peer_register 自报成功（EXE 归一化平台）', regValue.ok === true && regValue.name === 'claude-proj-dev' && regValue.platform === 'claude-code' && regValue.channel === 'file', JSON.stringify(regValue))
 
 const claudeWs = await rpc({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'mail_peers', arguments: { platform: 'claude' } } })
 const claudeWsValue = JSON.parse(claudeWs.json.result.content[0].text)
@@ -122,10 +122,19 @@ const known = await rpc({ jsonrpc: '2.0', id: 46, method: 'tools/call', params: 
 const knownValue = JSON.parse(known.json.result.content[0].text)
 check('harness_guide 命中 Claude Code 适配包', knownValue.matched === true && knownValue.adapter && knownValue.adapter.capabilities.wake === 'none', JSON.stringify(knownValue.adapter && knownValue.adapter.id))
 
+// 真身认 EXE：程序名比自称更可靠（豆包实测：Doubao Work / DoubaoWork.exe）
+const byExe = await rpc({ jsonrpc: '2.0', id: 48, method: 'tools/call', params: { name: 'harness_guide', arguments: { exe: 'DoubaoWork.exe' } } })
+const byExeValue = JSON.parse(byExe.json.result.content[0].text)
+check('harness_guide 按 EXE 命中豆包', byExeValue.matched === true && byExeValue.adapter && byExeValue.adapter.id === 'doubao', JSON.stringify(byExeValue.adapter && byExeValue.adapter.id))
+
+const ping = await rpc({ jsonrpc: '2.0', id: 49, method: 'tools/call', params: { name: 'mail_ping', arguments: {} } })
+const pingValue = JSON.parse(ping.json.result.content[0].text)
+check('mail_ping 返回版本与工具指纹', pingValue.ok === true && pingValue.tools === 17 && /^[0-9a-f]{8}$/.test(pingValue.toolsFingerprint || ''), JSON.stringify(pingValue))
+
 const unknownHarness = await rpc({ jsonrpc: '2.0', id: 47, method: 'tools/call', params: { name: 'harness_guide', arguments: { platform: 'windsurf' } } })
 const unknownValue = JSON.parse(unknownHarness.json.result.content[0].text)
 check('未命中时给自测流程', unknownValue.matched === false && typeof unknownValue.prompt === 'string' && unknownValue.prompt.includes('peer_register'), String(unknownValue.matched))
-check('自测流程带四个问题', Array.isArray(unknownValue.selfTest && unknownValue.selfTest.steps) && unknownValue.selfTest.steps.length === 4, String(unknownValue.selfTest && unknownValue.selfTest.steps.length))
+check('自测流程带四个问题', Array.isArray(unknownValue.selfTest && unknownValue.selfTest.steps) && unknownValue.selfTest.steps.length === 5, String(unknownValue.selfTest && unknownValue.selfTest.steps.length))
 
 const sent = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mail_send', arguments: { owner: 'dsh-本地-standard', peer: 'external:doubao-本地-test', type: 'S-PROGRESS', expects: 'none', body: '来自 MCP 端点的信' } } })
 const sentValue = JSON.parse(sent.json.result.content[0].text)
@@ -146,6 +155,17 @@ check('MCP mail_read 带 reader 能记账（opened=true）', readValue.opened ==
 const stat = await rpc({ jsonrpc: '2.0', id: 56, method: 'tools/call', params: { name: 'mail_status', arguments: { mailId: pickValue.picked[0].mailId } } })
 const statValue = JSON.parse(stat.json.result.content[0].text)
 check('MCP mail_status 查单封状态', statValue.ok === true && statValue.mailId === pickValue.picked[0].mailId, JSON.stringify(statValue))
+
+// 「枚举里出现的类型必须叫得通」：S-EXPIRE 曾经 schema 允许、run() 丢弃 expireOf/reason → MAIL_INVALID。
+// 只要字段到达动作层，找不到目标信就是 MAIL_NOT_FOUND，不该再是 MAIL_INVALID。
+const expireCall = await rpc({
+  jsonrpc: '2.0',
+  id: 57,
+  method: 'tools/call',
+  params: { name: 'mail_send', arguments: { owner: 'dsh-本地-standard', peer: 'external:doubao-本地-test', type: 'S-EXPIRE', expireOf: 'M-19990101-0001', reason: '测试：字段透传' } },
+})
+const expireValue = JSON.parse(expireCall.json.result.content[0].text)
+check('S-EXPIRE 字段能过动作层（不再是 MAIL_INVALID）', expireValue.ok === false && expireValue.error && expireValue.error.code !== 'MAIL_INVALID', JSON.stringify(expireValue.error))
 
 const unknown = await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'nope', arguments: {} } })
 check('未知工具返回 JSON-RPC 错误', unknown.json.error && unknown.json.error.code === -32602, JSON.stringify(unknown.json.error))

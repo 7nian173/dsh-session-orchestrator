@@ -1,12 +1,26 @@
 {
   "id": "chatgpt",
   "label": "ChatGPT",
-  "match": ["chatgpt", "gpt", "openai"],
-  "capabilities": { "cli": false, "hooks": false, "pull": "mcp", "wake": "none" },
+  "match": [
+    "chatgpt",
+    "gpt",
+    "openai"
+  ],
+  "capabilities": {
+    "cli": false,
+    "hooks": false,
+    "pull": "mcp",
+    "wake": "none"
+  },
   "mcp": {
     "supported": "视版本而定",
     "how": "网页版连不到本机回环地址，别指望它直接连 127.0.0.1。能自定义 connector / MCP 的客户端版本才可行；否则只能走文件投递（pull: file）。",
-    "snippet": { "dsh-mail": { "type": "http", "url": "http://127.0.0.1:25860/mcp" } }
+    "snippet": {
+      "dsh-mail": {
+        "type": "http",
+        "url": "http://127.0.0.1:25860/mcp"
+      }
+    }
   },
   "hooks": {
     "supported": false,
@@ -16,5 +30,9 @@
     "how": "若客户端能调 MCP 工具：peer_register，self 传 external:chatgpt-<工作区>-<身份>；否则让本机这边手写一行。",
     "naming": "chatgpt-<workspace>-<role>。"
   },
-  "fallsBackTo": "file"
+  "fallsBackTo": "file",
+  "executables": [
+    "ChatGPT.exe",
+    "ChatGPT"
+  ]
 }

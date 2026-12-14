@@ -1,13 +1,29 @@
 {
   "id": "claude-code",
   "label": "Claude Code",
-  "match": ["claude code", "claude-code", "claude"],
-  "capabilities": { "cli": true, "hooks": true, "pull": "mcp", "wake": "none" },
+  "match": [
+    "claude code",
+    "claude-code",
+    "claude"
+  ],
+  "capabilities": {
+    "cli": true,
+    "hooks": true,
+    "pull": "mcp",
+    "wake": "none"
+  },
   "mcp": {
     "supported": true,
     "how": "命令行加一条 HTTP transport 即可（配置写进 ~/.claude.json 的 mcpServers）：",
     "command": "claude mcp add --transport http dsh-mail http://127.0.0.1:25860/mcp",
-    "snippet": { "mcpServers": { "dsh-mail": { "type": "http", "url": "http://127.0.0.1:25860/mcp" } } }
+    "snippet": {
+      "mcpServers": {
+        "dsh-mail": {
+          "type": "http",
+          "url": "http://127.0.0.1:25860/mcp"
+        }
+      }
+    }
   },
   "hooks": {
     "supported": true,
@@ -19,5 +35,10 @@
   "register": {
     "how": "在 Claude Code 里调 MCP 工具 peer_register，self 传 external:claude-<工作区>-<身份>。",
     "naming": "claude-<workspace>-<role>，例如 claude-dsh-so-dev。"
-  }
+  },
+  "executables": [
+    "claude.exe",
+    "claude.cmd",
+    "claude"
+  ]
 }
