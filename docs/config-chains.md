@@ -191,7 +191,7 @@ configEditor.configuration()
 
 ---
 
-## 五、25 个模型工具
+## 五、26 个模型工具
 
 ```
 会话类
@@ -206,6 +206,7 @@ configEditor.configuration()
 
 信箱类
   mail_send                 寄信（可 urgent / 可 S-EXPIRE 撤销）
+  mail_broadcast            批量发送：一张名单逐个投，每封独立 mailId
   mail_ack                  回执 / 结案
   mail_inbox                拉未读
   mail_read                 读正文（唯一推进 opened/read 的动作）
