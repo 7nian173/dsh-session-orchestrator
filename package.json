@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-orchestrator",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Session orchestration for DeepSeek Harness: create and hand off sessions, jump between them, write letters with receipts through a workspace mailbox, form session groups, and manage all of it from a settings page. Host half plus browser half.",
   "type": "module",
   "main": "lib/index.js",
@@ -59,7 +59,8 @@
     "tools/_mcp-endpoint-test-body.mjs",
     "tools/mcp-endpoint-test.mjs",
     "tools/_mid-turn-notice-test-body.mjs",
-    "tools/mid-turn-notice-test.mjs"
+    "tools/mid-turn-notice-test.mjs",
+    "skills/session-handover/SKILL.md"
   ],
   "keywords": [
     "deepseek-harness",

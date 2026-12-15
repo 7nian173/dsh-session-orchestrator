@@ -176,3 +176,9 @@ mail_ack 正确返回 MAIL_EXPIRED，说明状态机没问题；问题在通知�
 建议：S-EXPIRE 落定时，扫一遍 courier 队列里同 mailId 的待投通知并丢弃；投递时再兜一次「信已 expired 或已 acked/done 就不投」。
 同源现象：M-20261215-0005 已读、已裁决、已 close 之后，仍收到它的首张「待读」卡（会话忙时被 hold，闲下来才投）。
 成本低，避免收件方点开一封已经不存在的信。
+
+## 批量发送邮件 + 重启申请单联动（2026-12-15，已确认的新功能）
+
+- 新功能（人类第 16 轮确认）：会话编排者提供「批量发送邮件」，给 dsh-safe-restart 的「重启体检名单全量广播」用；调用者是对方的插件。
+- 邮件类型 S-RESTART-REQUEST / S-RESTART-RESULT 要进 VALID_TYPES 白名单，并在「会话联动」里可显示（无 dsh-safe-restart 插件时这段代码当不存在）。
+- 细节见 memory/decision_2026-12-15_safe-restart-linkage.md。

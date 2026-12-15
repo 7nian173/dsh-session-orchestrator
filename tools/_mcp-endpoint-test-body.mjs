@@ -58,8 +58,8 @@ check('initialize 返回 serverInfo', init.status === 200 && init.json.result &&
 
 const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
 const names = (list.json.result.tools || []).map((t) => t.name)
-check('tools/list 有 17 个工具', names.length === 17, names.join(','))
-check('工具名齐全', ['mail_send', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register', 'harness_guide', 'mail_ping', 'mail_list', 'mail_inbox', 'mail_events', 'mail_metrics', 'peer_state', 'sweep_friends'].every((n) => names.includes(n)), names.join(','))
+check('tools/list 有 18 个工具', names.length === 18, names.join(','))
+check('工具名齐全', ['mail_send', 'mail_broadcast', 'mailbox_pick', 'mailbox_reply', 'mail_read', 'mail_ack', 'mail_friends', 'mail_status', 'mail_peers', 'peer_register', 'harness_guide', 'mail_ping', 'mail_list', 'mail_inbox', 'mail_events', 'mail_metrics', 'peer_state', 'sweep_friends'].every((n) => names.includes(n)), names.join(','))
 
 const friends = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mail_friends', arguments: {} } })
 check('mail_friends 走通', friends.json.result && !friends.json.result.isError, JSON.stringify(friends.json.result && friends.json.result.isError))
@@ -129,7 +129,7 @@ check('harness_guide 按 EXE 命中豆包', byExeValue.matched === true && byExe
 
 const ping = await rpc({ jsonrpc: '2.0', id: 49, method: 'tools/call', params: { name: 'mail_ping', arguments: {} } })
 const pingValue = JSON.parse(ping.json.result.content[0].text)
-check('mail_ping 返回版本与工具指纹', pingValue.ok === true && pingValue.tools === 17 && /^[0-9a-f]{8}$/.test(pingValue.toolsFingerprint || ''), JSON.stringify(pingValue))
+check('mail_ping 返回版本与工具指纹', pingValue.ok === true && pingValue.tools === 18 && /^[0-9a-f]{8}$/.test(pingValue.toolsFingerprint || ''), JSON.stringify(pingValue))
 
 const unknownHarness = await rpc({ jsonrpc: '2.0', id: 47, method: 'tools/call', params: { name: 'harness_guide', arguments: { platform: 'windsurf' } } })
 const unknownValue = JSON.parse(unknownHarness.json.result.content[0].text)
@@ -166,6 +166,28 @@ const expireCall = await rpc({
 })
 const expireValue = JSON.parse(expireCall.json.result.content[0].text)
 check('S-EXPIRE 字段能过动作层（不再是 MAIL_INVALID）', expireValue.ok === false && expireValue.error && expireValue.error.code !== 'MAIL_INVALID', JSON.stringify(expireValue.error))
+
+// 批量发送（mail_broadcast）：一张名单逐个投，每封独立 mailId，坏地址进 failures 不连坐
+const broadcast = await rpc({
+  jsonrpc: '2.0',
+  id: 58,
+  method: 'tools/call',
+  params: {
+    name: 'mail_broadcast',
+    arguments: {
+      owner: 'dsh-本地-standard',
+      recipients: ['dsh-so-插件维护', 'no-such-peer-xyz'],
+      type: 'S-PROGRESS',
+      body: '批量发送测试',
+      expects: 'none',
+    },
+  },
+})
+const broadcastValue = JSON.parse(broadcast.json.result.content[0].text)
+const broadcastOk = (broadcastValue.results || []).length === 1 && (broadcastValue.failures || []).length === 1
+check('mail_broadcast 逐个投：1 成功 1 失败（不连坐）', broadcastValue.ok === true && broadcastOk, JSON.stringify(broadcastValue).slice(0, 300))
+check('mail_broadcast 每封独立 mailId', /^M-/.test((broadcastValue.results || [])[0]?.mailId || ''), JSON.stringify(broadcastValue.results))
+check('mail_broadcast 失败项带 code', (broadcastValue.failures || [])[0]?.code === 'FRIEND_NOT_FOUND', JSON.stringify(broadcastValue.failures))
 
 const unknown = await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'nope', arguments: {} } })
 check('未知工具返回 JSON-RPC 错误', unknown.json.error && unknown.json.error.code === -32602, JSON.stringify(unknown.json.error))
