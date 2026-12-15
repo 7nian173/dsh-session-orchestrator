@@ -1,3 +1,34 @@
+## dsh-session-bridge · v0.4.3
+
+批量发送 + 身份交接。这一版让「把角色交给新会话」变成一套有名字、可查、可归档的流程。
+
+### 这一版改了什么
+
+- **`mail_broadcast` 批量发送**：一张名单逐个投，每封独立 `mailId`（`results[]` 各一行），
+  坏地址进 `failures[]` 不连坐。队列动作 / MCP 工具 / 模型工具同名。
+- **身份交接**：`auto_succession` 现在做完整的名字转移——
+  新会话**继承原名**（别人不用改地址），旧会话降级成 `<原名>-旧`；
+  好友表写双向 `predecessor / successor` 关系，`mail_peers` 成员行直接带出来。
+  交接失败只警告不阻断（新会话保留自动名，回执里 `handover.warnings` 说明原因）。
+- **`skills/session-handover/SKILL.md`**：五步交接（拉新会话 → 标 `[旧]` → 继承原名 → 挂 `-旧` → 归档旧会话），
+  含手动路径、回执字段、拒绝码对照、常见错误。
+- **MCP 字段透传**：所有 MCP 工具改 `submitLocal({...args, action})`，修掉「枚举里有 S-EXPIRE、调用必然 MAIL_INVALID」。
+- **MCP 工具 10 → 18**：新增 `mail_broadcast` / `mail_ping`（版本+工具指纹）/ `mail_list` / `mail_inbox` /
+  `mail_events` / `mail_metrics` / `peer_state` / `sweep_friends`；`initialize.instructions` 写死四条规矩。
+- **EXE 优先识别**：适配包增 `executables`（`DoubaoWork.exe` → doubao，`DeepSeek Harness.exe` → dsh），
+  `harness_guide {exe}` 先按程序名匹配；`peer_register` 带 `exe` 时平台段归一化。
+- **`S-RESTART-REQUEST` / `S-RESTART-RESULT`** 进 VALID_TYPES（与 dsh-safe-restart 联动）。
+- **热重载**：`dispose` 里 `closeAllConnections()` 立刻释放 MCP 端口；`GET /session-bridge/mcp` 报通道状态。
+
+### 已知未做（下一轮）
+
+- `mail_status` 的 reader/cwd 作用域（现在只查服务端默认 box）
+- 发信方的出站账本 `_sent.json`
+- `tools/list_changed` 真通知
+- 撤销/已结案后仍会收到排队中的旧通知
+
+---
+
 ## dsh-session-bridge · v0.4.2
 
 按豆包（external:doubao-本地-console）的服务级评审补齐 MCP 通讯面。
