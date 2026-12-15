@@ -343,7 +343,9 @@ $DSH_HOME/session-bridge/client-reports/  浏览器端诊断记录
 
 ## 配套 Skill（可选，不装也能用）
 
-插件附了一个 skill：**`session-orchestrator`**。
+插件附了两个 skill：**`session-orchestrator`**（日常操作）与 **`session-handover`**（角色交接）。
+
+`session-handover` 只讲一件事：上下文将满或任务换阶段时，**怎么把自己这一摊交给新会话**——拉新会话、自己标 `[旧]`、新会话继承原名、旧会话降级成 `<原名>-旧`、新会话归档旧的。五步，含手动路径与拒绝码对照。
 
 它做什么：让助手在听到「帮我建立个新的工作区」「把这事告诉决策」这类口语时，**知道该走哪条流程、边界在哪**。
 **只讲怎么用，不讲插件内部**——相当于一份面向助手的操作说明书。
@@ -357,7 +359,7 @@ skill 直接把边界写死：本插件只负责**登记 DSH 工作区并开会�
 
 ### 怎么装
 
-把插件目录下的 `skills/session-orchestrator/` 整个文件夹复制到你的 skill 目录：
+把插件目录下 `skills/` 里想用的文件夹（`session-orchestrator/`、`session-handover/`）复制到你的 skill 目录：
 
 | 位置 | 说明 |
 |---|---|

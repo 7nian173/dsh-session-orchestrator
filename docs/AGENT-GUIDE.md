@@ -78,7 +78,7 @@ dsh plugin --profile <环境名> add github:<账户>/dsh-session-orchestrator
 | 让界面跳到某个会话 | `session_jump` |
 | **会话交接后归档旧会话** | `archive_session`（拒绝归档自己；**只能归档已退役会话**：标题以 `[旧]` 开头，或它是自动交接交出的旧会话且调用方正是接手的新会话；跨区需 `allowCrossWorkspace` + 设置开关） |
 | **给外部平台（无 DSH 会话）的角色发信** | 名字照常写（如 `豆包工作-console-工兵`）；它注册成 `external:` 前缀，投递会落盘到对方 `.dsh-mail/external-outbox/`，不用 `prompt` |
-| **上下文将满，想把角色交给新会话** | `auto_succession`（需同时开 `autoSuccession` + `allowAgentCreateSession`；自动建新会话、旧会话标 `[旧]`、身份挪到新会话） |
+| **上下文将满，想把角色交给新会话** | `auto_succession`（需同时开 `autoSuccession` + `allowAgentCreateSession`；自动建新会话、身份交接：新会话继承原名、旧会话挂 `-旧`、自己标 `[旧]`、归档交给新会话） |
 | 给自己起个可被寻址的名字 | `session_register_name` |
 | 看这个工作区都有谁 | `session_list_names` |
 | 发一条即时口信（无状态跟踪） | `session_tell` |
@@ -698,6 +698,48 @@ pending ──推送──> pushed ──进了对方某一轮──> 自动 ack
 > | **信使** | 投递与提醒通道本身（第三方） | `〔信使·发件提醒〕` / `〔信使·收件提醒〕` |
 >
 > 正文只用**注册 ID**（注册名自带工作区前缀，同区/跨区都能区分）。提醒末尾另有一行 `会话ID：…`，列出所有涉及方的 session id，**以注册 ID 为准**；只有从没注册过的会话才在正文里退回写 session id。
+
+## 自动交接（把自己这一摊交给新会话）
+
+判据：上下文将满（30 万 tokens 以上）、或一个阶段已收口、或任务换阶段要换预设——才交接。
+一次性小活用 `subagent`，别建会话。
+
+### 一条命令做完
+
+```
+auto_succession
+```
+
+它会：同工作区、同预设建新会话 → 迁定时任务 → 双方注册 + 建通道 → **身份交接** → 自己标 `[旧]` → 给新会话发接手提示。
+
+前提：`autoSuccession` + `allowAgentCreateSession` 两个设置都要开，否则 `AUTO_SUCCESSION_DISABLED`。
+
+### 身份交接怎么算（名字是地址，不是标签）
+
+| 谁 | 注册名 |
+|---|---|
+| 新会话 | **继承原名**（`dsh-so-插件维护`）——别人不用改地址 |
+| 旧会话 | `<原名>-旧`（`dsh-so-插件维护-旧`）——仍可寻址，一眼看出是前任 |
+
+好友表里写双向关系：`successor / predecessor` + 对方 id 与名字；`mail_peers` 成员行会带出来。
+交接失败（`-旧` 被占、原名非法）时 `handover.ok=false`，看 `handover.warnings`，新会话保留自动名。
+
+### 归档交给接手的会话
+
+旧会话此刻还在跑，**不能自己归档自己**（`CANNOT_ARCHIVE_SELF`）。`auto_succession` 会给新会话推一条
+可直接执行的 `archive_session`（sessionId = 旧会话、reason 带交接说明）。旧会话这一轮做完再归档。
+
+拒绝码：`TARGET_NOT_MARKED_RETIRED`（标题没有 `[旧]` 且不是交接配对）、`ALREADY_ARCHIVED`、
+`CROSS_WORKSPACE_DENIED`（跨区需两边都放行）、`TARGET_NOT_FOUND`。
+
+### 交接前必须写交接书
+
+`_reports/交接-YYYY-MM-DD-<主题>.md`：做到哪 / 下一步 / 未决 / 关键路径，并在 `CURRENT_STATUS.md` 顶部指路。
+**没有交接书的交接 = 把成本转移给下一轮。**
+
+> 完整操作版（含手动路径、回执字段、常见错误）见 `skills/session-handover/SKILL.md`。
+
+---
 
 ## 建会话还是子代理（先答这一条，再动手）
 

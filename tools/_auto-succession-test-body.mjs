@@ -104,6 +104,17 @@ async function makeRig(overrides, { noControllerRename = false } = {}) {
   let pairs = {}
   try { pairs = JSON.parse(await readFile(join(rig.root, 'succession-pairs.json'), 'utf8')) } catch {}
   check('写入自动交接配对记录', Boolean(pairs['session-old']) && pairs['session-old'].newId === 'session-new', JSON.stringify(pairs))
+  // 身份交接：新会话继承原名，旧会话降级成 `<原名>-旧`（名字是别人寻址用的地址，
+  // 让新会话另起自动名等于所有引用都指向即将归档的旧会话）。
+  check('身份交接成功', res.handover && res.handover.ok === true, JSON.stringify(res.handover))
+  check('新会话接管原名', res.newName === 'dsh-ws--old' && res.handover.inherited === 'dsh-ws--old', JSON.stringify({ newName: res.newName, inherited: res.handover && res.handover.inherited }))
+  check('旧会话改挂 -旧', res.retiredName === 'dsh-ws--old-旧' && res.handover.retired === 'dsh-ws--old-旧', String(res.retiredName))
+  let table = {}
+  try { table = JSON.parse(await readFile(join(rig.root, 'friends.json'), 'utf8')) } catch {}
+  check('好友表：原名归新会话', table['dsh-ws--old'] && table['dsh-ws--old'].sessionId === 'session-new', JSON.stringify(table['dsh-ws--old']))
+  check('好友表：-旧 归旧会话', table['dsh-ws--old-旧'] && table['dsh-ws--old-旧'].sessionId === 'session-old', JSON.stringify(table['dsh-ws--old-旧']))
+  check('好友表：双向指认 predecessor/successor', table['dsh-ws--old'].predecessorSessionId === 'session-old' && table['dsh-ws--old-旧'].successorSessionId === 'session-new', JSON.stringify({ a: table['dsh-ws--old'].predecessorName, b: table['dsh-ws--old-旧'].successorName }))
+  check('接手提示写明继承了哪个名字', rig.seen.prompts.some((p) => JSON.stringify(p.content).includes('身份已交接')), JSON.stringify(rig.seen.prompts.map((p) => String(JSON.stringify(p.content)).slice(0, 60))))
   await rm(rig.root, { recursive: true, force: true })
 }
 
